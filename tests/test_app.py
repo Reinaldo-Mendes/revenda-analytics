@@ -12,6 +12,7 @@ from streamlit.testing.v1 import AppTest
 PASTA_APP = Path(__file__).resolve().parent.parent / "app"
 TITULOS = {
     "visao_geral.py": "Visão geral",
+    "marcas_modelos.py": "Marcas e modelos",
     "estoque.py": "Estoque",
     "compra.py": "Compra",
     "vendas_margem.py": "Vendas e margem",

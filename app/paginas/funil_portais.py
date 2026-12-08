@@ -192,6 +192,7 @@ mostrar(
             "e juros). O investimento no portal não está descontado dela."
         ),
     },
+    largura=810,
 )
 retorno = portais.assign(retorno=portais.margem_real.fillna(0) / portais.investimento)
 melhor = retorno.loc[retorno.retorno.idxmax()]
@@ -250,6 +251,7 @@ mostrar(
         ),
         "Sem resposta": st.column_config.TextColumn(help="% dos leads nunca respondidos."),
     },
+    largura=910,
 )
 equilibrado = vendedores.leads.max() <= 1.2 * vendedores.leads.min()
 st.caption(

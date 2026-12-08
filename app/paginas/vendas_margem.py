@@ -10,7 +10,7 @@ import math
 import pandas as pd
 import streamlit as st
 
-from componentes import cabecalho, link_pagina, secao, seletor_periodo
+from componentes import area_larga, cabecalho, link_pagina, secao, seletor_periodo
 from dados import calcular, consultar
 from diagnostico import periodo
 from formatacao import (
@@ -140,31 +140,34 @@ st.caption(
 )
 if not prejuizo.empty:
     with st.expander(f"Os {formatar_numero(len(prejuizo))} carros que deram prejuízo"):
-        st.dataframe(
-            pd.DataFrame(
-                {
-                    "Placa": prejuizo.placa,
-                    "Carro": prejuizo.descricao + " " + prejuizo.ano_modelo.astype(str),
-                    "Venda": prejuizo.data_venda.map(formatar_data),
-                    "Dias": prejuizo.dias_em_estoque,
-                    "Origem": prejuizo.origem,
-                    "Vendedor": prejuizo.vendedor,
-                    "Valor de venda": prejuizo.valor_venda.map(moeda),
-                    "Compra ou repasse": prejuizo.custo_aquisicao.map(moeda),
-                    "Preparação": prejuizo.preparacao.map(moeda),
-                    "Juros": prejuizo.juros_plano.map(moeda),
-                    "Margem real": prejuizo.margem_real.map(moeda),
-                }
-            ),
-            hide_index=True,
-            column_config={
-                "Placa": st.column_config.TextColumn(width=80),
-                "Carro": st.column_config.TextColumn(width=250),
-                "Dias": st.column_config.NumberColumn(width=50, help="Dias da entrada à venda."),
-                "Juros": st.column_config.TextColumn(help="Juros do plano de estoque pagos."),
-                "Margem real": st.column_config.TextColumn(help=HELP_MARGEM_REAL),
-            },
-        )
+        with area_larga("tabela_prejuizo", 1260):
+            st.dataframe(
+                pd.DataFrame(
+                    {
+                        "Placa": prejuizo.placa,
+                        "Carro": prejuizo.descricao + " " + prejuizo.ano_modelo.astype(str),
+                        "Venda": prejuizo.data_venda.map(formatar_data),
+                        "Dias": prejuizo.dias_em_estoque,
+                        "Origem": prejuizo.origem,
+                        "Vendedor": prejuizo.vendedor,
+                        "Valor de venda": prejuizo.valor_venda.map(moeda),
+                        "Compra ou repasse": prejuizo.custo_aquisicao.map(moeda),
+                        "Preparação": prejuizo.preparacao.map(moeda),
+                        "Juros": prejuizo.juros_plano.map(moeda),
+                        "Margem real": prejuizo.margem_real.map(moeda),
+                    }
+                ),
+                hide_index=True,
+                column_config={
+                    "Placa": st.column_config.TextColumn(width=80),
+                    "Carro": st.column_config.TextColumn(width=250),
+                    "Dias": st.column_config.NumberColumn(
+                        width=50, help="Dias da entrada à venda."
+                    ),
+                    "Juros": st.column_config.TextColumn(help="Juros do plano de estoque pagos."),
+                    "Margem real": st.column_config.TextColumn(help=HELP_MARGEM_REAL),
+                },
+            )
         st.caption("Do maior prejuízo para o menor.")
 
 # ---- Por modelo ----
@@ -205,6 +208,7 @@ mostrar(
         "Margem real %": st.column_config.TextColumn(help=HELP_PCT),
         "Por carro": st.column_config.TextColumn(help="Margem real média de cada carro."),
     },
+    largura=790,
 )
 st.caption(
     "Margem por dia no pátio e o que comprar: página Compra. Aqui, o total que cada modelo "
@@ -243,6 +247,7 @@ mostrar(
             help="Dias da entrada à venda; metade vendeu mais rápido, metade mais devagar."
         ),
     },
+    largura=710,
 )
 st.caption(
     "Na consignação, o carro não é da loja: a margem é a diferença entre a venda e o repasse "
@@ -293,6 +298,7 @@ mostrar(
         "Margem real %": st.column_config.TextColumn(help=HELP_PCT),
         "Comissão": st.column_config.TextColumn(help="Já descontada da margem real."),
     },
+    largura=930,
 )
 maior, menor = vendedores.pct_margem_real.idxmax(), vendedores.pct_margem_real.idxmin()
 if maior != menor:
@@ -310,36 +316,37 @@ secao(
     "Todos os carros vendidos", f"{p.texto.capitalize()}, da venda mais recente para a mais antiga."
 )
 lista = carros.sort_values("data_venda", ascending=False)
-st.dataframe(
-    pd.DataFrame(
-        {
-            "Venda": lista.data_venda.map(formatar_data),
-            "Placa": lista.placa,
-            "Carro": lista.descricao + " " + lista.ano_modelo.astype(str),
-            "Origem": lista.origem,
-            "Vendedor": lista.vendedor,
-            "Pagamento": lista.forma_pagamento,
-            "Dias": lista.dias_em_estoque,
-            "Anunciado": lista.preco_inicial.map(moeda),
-            "Valor de venda": lista.valor_venda.map(moeda),
-            "Compra ou repasse": lista.custo_aquisicao.map(moeda),
-            "Preparação": lista.preparacao.map(moeda),
-            "Retorno do banco": lista.retorno_banco.map(moeda),
-            "Juros": lista.juros_plano.map(moeda),
-            "Comissão": lista.comissao.map(moeda),
-            "Margem real": lista.margem_real.map(moeda),
-            "Margem real %": lista.pct_margem_real.map(formatar_pct),
-        }
-    ),
-    hide_index=True,
-    column_config={
-        "Placa": st.column_config.TextColumn(width=80),
-        "Carro": st.column_config.TextColumn(width=250),
-        "Dias": st.column_config.NumberColumn(width=50, help="Dias da entrada à venda."),
-        "Anunciado": st.column_config.TextColumn(help="Primeiro preço anunciado."),
-        "Juros": st.column_config.TextColumn(help="Juros do plano de estoque pagos."),
-        "Margem real": st.column_config.TextColumn(help=HELP_MARGEM_REAL),
-        "Margem real %": st.column_config.TextColumn(help=HELP_PCT),
-    },
-)
+with area_larga("tabela_vendidos", 1720):
+    st.dataframe(
+        pd.DataFrame(
+            {
+                "Venda": lista.data_venda.map(formatar_data),
+                "Placa": lista.placa,
+                "Carro": lista.descricao + " " + lista.ano_modelo.astype(str),
+                "Origem": lista.origem,
+                "Vendedor": lista.vendedor,
+                "Pagamento": lista.forma_pagamento,
+                "Dias": lista.dias_em_estoque,
+                "Anunciado": lista.preco_inicial.map(moeda),
+                "Valor de venda": lista.valor_venda.map(moeda),
+                "Compra ou repasse": lista.custo_aquisicao.map(moeda),
+                "Preparação": lista.preparacao.map(moeda),
+                "Retorno do banco": lista.retorno_banco.map(moeda),
+                "Juros": lista.juros_plano.map(moeda),
+                "Comissão": lista.comissao.map(moeda),
+                "Margem real": lista.margem_real.map(moeda),
+                "Margem real %": lista.pct_margem_real.map(formatar_pct),
+            }
+        ),
+        hide_index=True,
+        column_config={
+            "Placa": st.column_config.TextColumn(width=80),
+            "Carro": st.column_config.TextColumn(width=250),
+            "Dias": st.column_config.NumberColumn(width=50, help="Dias da entrada à venda."),
+            "Anunciado": st.column_config.TextColumn(help="Primeiro preço anunciado."),
+            "Juros": st.column_config.TextColumn(help="Juros do plano de estoque pagos."),
+            "Margem real": st.column_config.TextColumn(help=HELP_MARGEM_REAL),
+            "Margem real %": st.column_config.TextColumn(help=HELP_PCT),
+        },
+    )
 link_pagina("financiamento", "Quanto os bancos devolvem nas vendas financiadas")

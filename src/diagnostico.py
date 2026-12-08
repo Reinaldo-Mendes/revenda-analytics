@@ -88,6 +88,9 @@ def contar(qtd: int, singular: str, plural: str) -> str:
     return f"{formatar_numero(qtd)} {singular if qtd == 1 else plural}"
 
 
+QTD_MODELOS_RESUMO = 3  # os modelos que mais vendem, no resumo do negócio
+
+
 # --- Período ------------------------------------------------------------------------------
 
 
@@ -173,7 +176,21 @@ def resumo_geral(con: duckdb.DuckDBPyConnection) -> dict:
         FROM analise.resumo_estoque
         """,
     )
-    return vendas | estoque  # junta os dois dicionários, como putAll() de um Map em Java
+    mix = consultar_linha(  # o que a loja vende (página Marcas e modelos), no mesmo período
+        con,
+        f"""
+        SELECT
+            (SELECT count(*) FROM analise.vendas_por_marca) AS marcas,
+            (SELECT count(*) FROM analise.vendas_por_modelo) AS modelos,
+            (SELECT list(nome ORDER BY vendas DESC, nome)[1:{QTD_MODELOS_RESUMO}]
+             FROM analise.vendas_por_modelo) AS mais_vendidos,
+            (SELECT sum(pct_vendas) FROM (
+                SELECT pct_vendas FROM analise.vendas_por_modelo
+                ORDER BY vendas DESC, nome LIMIT {QTD_MODELOS_RESUMO}
+            )) AS pct_mais_vendidos
+        """,
+    )
+    return vendas | estoque | mix  # junta os dicionários, como putAll() de um Map em Java
 
 
 def resumo_meses(con: duckdb.DuckDBPyConnection, qtd_historico: int = 12) -> dict:
@@ -235,6 +252,14 @@ def textos_resumo(geral: dict, achados: list[Achado], qtd_achados: int = 3) -> l
             )
             + f"Metade saiu em até {contar(round(geral['dias_mediana']), 'dia', 'dias')} no "
             "pátio.",
+            f"**O que vende:** {contar(geral['modelos'], 'modelo', 'modelos')} de "
+            f"{contar(geral['marcas'], 'marca', 'marcas')}"
+            + (
+                f"; {juntar(geral['mais_vendidos'])} somam "
+                f"{formatar_pct(geral['pct_mais_vendidos'], 0)} dos carros vendidos."
+                if geral["modelos"] > QTD_MODELOS_RESUMO
+                else "."
+            ),
         ]
     no_plano = geral["parados_no_plano"]
     textos.append(

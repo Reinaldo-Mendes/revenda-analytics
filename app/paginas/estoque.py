@@ -18,7 +18,7 @@ from formatacao import (
     formatar_numero,
     formatar_pct,
 )
-from graficos import NEUTRO, SERIES, barras_horizontais, dispersao, mostrar
+from graficos import NEUTRO, SERIES, barras_horizontais, dispersao, mostrar, sem_simbolos
 
 AZUL, LARANJA = SERIES[0], SERIES[1]  # azul = ok, laranja = problema/parado (todo o painel)
 ACOES = {  # ação -> (aba, explicação). A ordem é a de prioridade.
@@ -138,29 +138,32 @@ for aba, (acao, (_, explicacao)) in zip(abas, ACOES.items(), strict=True):
         )
         if acao != "Baixar o preço":  # sem sugestão de redução: as colunas só repetiriam o preço
             tabela = tabela.drop(columns=["Preço sugerido", "Redução"])
-        st.dataframe(
-            tabela,
-            hide_index=True,
-            column_config={
-                "Placa": st.column_config.TextColumn(width=80),
-                "Carro": st.column_config.TextColumn(width=200),
-                "Dias": st.column_config.NumberColumn(
-                    width=50, help="Dias no pátio, desde a entrada."
-                ),
-                "Preço mínimo": st.column_config.TextColumn(
-                    help="Abaixo deste preço a venda dá prejuízo: compra (ou repasse) + "
-                    "preparação + juros já pagos + comissão do vendedor."
-                ),
-                "Sobra se vender hoje": st.column_config.TextColumn(
-                    help="Preço anunciado − compra − preparação − juros já pagos − comissão. "
-                    "Sem desconto na negociação e sem retorno do banco."
-                ),
-                "Custo por dia": st.column_config.TextColumn(
-                    help="Juros do plano de estoque + rendimento que o dinheiro próprio deixou "
-                    "de ganhar, por dia."
-                ),
-            },
-        )
+        # uma tabela por aba: chave própria; sem as 2 colunas de redução, ela é mais estreita
+        largura = 1100 if acao == "Baixar o preço" else 880
+        with area_larga(f"tabela_acao_{sem_simbolos(acao)}", largura):
+            st.dataframe(
+                tabela,
+                hide_index=True,
+                column_config={
+                    "Placa": st.column_config.TextColumn(width=80),
+                    "Carro": st.column_config.TextColumn(width=200),
+                    "Dias": st.column_config.NumberColumn(
+                        width=50, help="Dias no pátio, desde a entrada."
+                    ),
+                    "Preço mínimo": st.column_config.TextColumn(
+                        help="Abaixo deste preço a venda dá prejuízo: compra (ou repasse) + "
+                        "preparação + juros já pagos + comissão do vendedor."
+                    ),
+                    "Sobra se vender hoje": st.column_config.TextColumn(
+                        help="Preço anunciado − compra − preparação − juros já pagos − comissão. "
+                        "Sem desconto na negociação e sem retorno do banco."
+                    ),
+                    "Custo por dia": st.column_config.TextColumn(
+                        help="Juros do plano de estoque + rendimento que o dinheiro próprio deixou "
+                        "de ganhar, por dia."
+                    ),
+                },
+            )
 if resumo.carros_com_reducao_sugerida:
     reducao = carros.reducao_sugerida.sum()
     st.caption(
@@ -212,6 +215,7 @@ mostrar(
             help=f"O que o dinheiro próprio renderia aplicado a {formatar_pct(taxa)} ao mês."
         ),
     },
+    largura=750,
 )
 
 # ---- Custo de cada dia ----

@@ -12,6 +12,11 @@ from periodo import PADRAO, PERSONALIZADO, descrever, opcoes
 # chave -> (arquivo, título no menu, ícone). Os ícones são do Material Symbols, do Google.
 PAGINAS: dict[str, tuple[str, str, str]] = {
     "visao_geral": ("paginas/visao_geral.py", "Visão geral", ":material/space_dashboard:"),
+    "marcas_modelos": (
+        "paginas/marcas_modelos.py",
+        "Marcas e modelos",
+        ":material/directions_car:",
+    ),
     "estoque": ("paginas/estoque.py", "Estoque", ":material/garage:"),
     "compra": ("paginas/compra.py", "Compra", ":material/shopping_cart:"),
     "vendas_margem": ("paginas/vendas_margem.py", "Vendas e margem", ":material/payments:"),
@@ -85,18 +90,22 @@ def grade_de_cartoes(achados: list[Achado], com_link: bool = True) -> None:
 LARGURA_MAXIMA = 1400  # px: área larga para tabelas com muitas colunas
 
 
-def area_larga(chave: str):
-    """Container que passa da coluna central (layout "centered") e usa até 1.400 px da tela.
+def area_larga(chave: str, largura_px: int = LARGURA_MAXIMA):
+    """Container que passa da coluna central (layout "centered"), com até `largura_px` px.
 
-    Para tabelas com muitas colunas: o resto da página continua centralizado. O Streamlit dá a
-    cada container com `key` a classe CSS `st-key-<chave>`; a margem negativa centraliza a área
-    na tela (o % da margem é da largura da coluna central). No celular, a área é a tela toda.
-    Uso: `with area_larga("tabela_estoque"): st.dataframe(...)`.
+    Para tabelas com muitas colunas: o resto da página continua centralizado. Use a largura
+    que a tabela precisa (assim ela não sobra vazia à direita). O Streamlit dá a cada
+    container com `key` a classe CSS `st-key-<chave>`; a margem negativa centraliza a área
+    (o % da margem é da largura de quem a contém). Dentro de um st.expander, o expander
+    deixa a área passar da borda. No celular, a área é a tela toda.
+    Uso: `with area_larga("tabela_estoque", 1100): st.dataframe(...)`.
     """
-    largura = f"min({LARGURA_MAXIMA}px, calc(100vw - 2rem))"
+    largura = f"min({largura_px}px, calc(100vw - 2rem))"
     st.html(
         f"<style>.st-key-{chave} {{ width: {largura}; max-width: none; "
-        f"margin-left: calc((100% - {largura}) / 2); }}</style>"
+        f"margin-left: calc((100% - {largura}) / 2); }}"
+        f" details:has(.st-key-{chave}), [data-testid='stExpanderDetails']:has(.st-key-{chave})"
+        " { overflow: visible; }</style>"
     )
     return st.container(key=chave)
 

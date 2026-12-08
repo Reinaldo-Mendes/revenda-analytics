@@ -13,9 +13,13 @@ Regras seguidas em todos os gráficos:
 
 from __future__ import annotations
 
+import unicodedata
+
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+
+from componentes import area_larga
 
 SERIES = ["#338ced", "#e76624", "#00a888"]  # ordem fixa: nunca reordenar nem gerar cores novas
 # só para a rosca de 4 ou 5 fatias: validada entre fatias VIZINHAS (a última encosta na primeira)
@@ -72,16 +76,37 @@ def eixo_de_categorias(fig: go.Figure) -> go.Figure:
 
 
 def mostrar(
-    fig: go.Figure, tabela: pd.DataFrame | None = None, colunas: dict | None = None
+    fig: go.Figure,
+    tabela: pd.DataFrame | None = None,
+    colunas: dict | None = None,
+    largura: int | None = None,
 ) -> None:
     """Exibe o gráfico com o tema do Streamlit e, logo abaixo, a mesma informação em tabela.
 
     `colunas` é o `column_config` do st.dataframe: larguras e textos de ajuda dos cabeçalhos.
+    `largura`: px que a tabela precisa, quando passa da coluna central (ver `area_larga`).
     """
     st.plotly_chart(fig, config=CONFIG_PLOTLY, theme="streamlit")
-    if tabela is not None:
-        with st.expander("Ver tabela"):
+    if tabela is None:
+        return
+    with st.expander("Ver tabela"):
+        if largura is None:
             st.dataframe(tabela, hide_index=True, column_config=colunas)
+            return
+        # a chave vem das colunas: única na página e estável entre as execuções
+        chave = "tabela_" + "_".join(sem_simbolos(c) for c in tabela.columns[:3])
+        with area_larga(chave, largura):
+            st.dataframe(tabela, hide_index=True, column_config=colunas)
+
+
+def sem_simbolos(texto: str) -> str:
+    """'% da FIPE' -> 'da_FIPE': só letras, números e _, para usar numa classe CSS."""
+    normal = unicodedata.normalize("NFKD", str(texto))
+    return (
+        "".join(c for c in normal if c.isascii() and (c.isalnum() or c == " "))
+        .strip()
+        .replace(" ", "_")
+    )
 
 
 def barras_empilhadas(

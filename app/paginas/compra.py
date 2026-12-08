@@ -65,6 +65,7 @@ def grafico_grupo(dados: pd.DataFrame, chave: str, nome: str) -> None:
         fig,
         tabela_grupo(dados, nome, chave),
         {nome: st.column_config.TextColumn(width=200)} | COLUNAS_GRUPO,
+        largura=820,
     )
 
 
@@ -204,6 +205,7 @@ def secao_origem() -> None:
             }
         ),
         {"Margem real": st.column_config.TextColumn(help="Margem real em % do valor de venda.")},
+        largura=820,
     )
     mais_barata, mais_cara = origens.iloc[0], origens.iloc[-1]
     st.caption(

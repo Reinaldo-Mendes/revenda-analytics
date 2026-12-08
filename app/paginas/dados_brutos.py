@@ -2,7 +2,7 @@
 
 import streamlit as st
 
-from componentes import cabecalho, link_pagina, secao
+from componentes import area_larga, cabecalho, link_pagina, secao
 from dados import RAIZ, banco_enviado, consultar
 from enviados import ARQUIVOS
 from formatacao import formatar_numero
@@ -106,7 +106,8 @@ st.caption(
     f"`{tabela}.csv`: {descricao}. {formatar_numero(linhas[tabela])} linhas, "
     f"{len(bruto.columns)} colunas."
 )
-st.dataframe(bruto.fillna(""), hide_index=True, height=420)  # célula vazia aparece vazia
+with area_larga("tabela_bruta", 1400):
+    st.dataframe(bruto.fillna(""), hide_index=True, height=420)  # célula vazia aparece vazia
 if demonstracao:  # para baixar, só os arquivos da demonstração (que estão no projeto)
     st.download_button(
         f"Baixar {tabela}.csv",

@@ -48,6 +48,8 @@ O modelo de dados e a definição de margem real estão em [docs/modelo_de_dados
 
 Pronto: pipeline, formatação, componentes visuais, bot do Telegram (resumo semanal), o gerador de dados e o SQL de limpeza
 e métricas (testado contra o gabarito do gerador e com conciliação: cada recorte soma o total).
-Todas as páginas estão prontas, com o seletor de período (padrão: últimos 12 meses). A página
+Todas as páginas estão prontas, com o seletor de período (padrão: últimos 12 meses): Visão
+geral, Marcas e modelos (o mix de vendas: marcas, modelos e categorias), Estoque, Compra,
+Vendas e margem, Funil e portais, Financiamento, Dados brutos e Seus dados. A página
 Seus dados aceita os 12 CSVs no formato do modelo (4 obrigatórios) e monta o painel em memória,
 sem gravar nada em disco.

@@ -135,10 +135,12 @@ def test_textos_do_resumo(con, achados):
     assert [t.split(":**")[0] for t in textos] == [
         "**Vendas",
         "**Como vendem",
+        "**O que vende",
         "**Estoque hoje",
         "**Onde agir primeiro",
     ]
     assert "dos carros vendidos" in textos[1]  # percentual com a base
+    assert "dos carros vendidos" in textos[2]
 
 
 def test_resumo_meses_compara_com_o_mesmo_mes_do_ano_anterior(con):
@@ -150,3 +152,19 @@ def test_resumo_meses_compara_com_o_mesmo_mes_do_ano_anterior(con):
     assert atual < valor(
         con, "SELECT date_trunc('month', data_referencia)::DATE FROM analise.referencia"
     )
+
+
+def test_resumo_o_que_vende_usa_os_numeros_da_pagina_marcas_e_modelos(con):
+    """Um conceito, um número: modelos e marcas do resumo = linhas das views da página."""
+    from diagnostico import resumo_geral
+
+    geral = resumo_geral(con)
+    assert (
+        geral["modelos"]
+        == con.execute("SELECT count(*) FROM analise.vendas_por_modelo").fetchone()[0]
+    )
+    assert (
+        geral["marcas"]
+        == con.execute("SELECT count(*) FROM analise.vendas_por_marca").fetchone()[0]
+    )
+    assert len(geral["mais_vendidos"]) == 3

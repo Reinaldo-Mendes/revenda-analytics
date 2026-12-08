@@ -551,3 +551,28 @@ def test_credito_aprovado_recente_nao_depende_do_periodo(con):
     sql = "SELECT count(*) FROM analise.credito_aprovado_recente"
     assert cur.execute(sql).fetchone()[0] == padrao
     assert padrao > 0
+
+
+# --- Marcas e modelos (11_metricas_mix.sql) ---------------------------------------------------
+
+
+@pytest.mark.parametrize("view", ["vendas_por_marca", "vendas_por_modelo", "vendas_por_categoria"])
+def test_mix_soma_o_total_de_vendidos_e_de_margem(con, view):
+    """Marcas, modelos e categorias somam os carros vendidos, a margem real e 100%."""
+    vendidos = valor(con, "SELECT count(*) FROM analise.margem_carros")
+    margem = float(valor(con, "SELECT sum(margem_real) FROM analise.margem_carros"))
+    recorte = tabela(con, f"SELECT * FROM analise.{view}")
+    assert recorte.vendas.sum() == vendidos
+    assert float(recorte.margem_real.sum()) == pytest.approx(margem, abs=CENTAVO)
+    assert float(recorte.pct_vendas.sum()) == pytest.approx(1)
+
+
+def test_mix_conta_modelos_e_versoes(con):
+    """Modelos diferentes = pares marca + modelo; versões = id_modelo distintos vendidos."""
+    modelos = tabela(con, "SELECT * FROM analise.vendas_por_modelo")
+    pares = valor(con, "SELECT count(DISTINCT (marca, modelo)) FROM analise.margem_carros")
+    versoes = valor(con, "SELECT count(DISTINCT id_modelo) FROM analise.margem_carros")
+    assert len(modelos) == pares
+    assert modelos.versoes.sum() == versoes
+    marcas = tabela(con, "SELECT * FROM analise.vendas_por_marca")
+    assert marcas.modelos.sum() == len(modelos)  # cada modelo é de uma marca só
