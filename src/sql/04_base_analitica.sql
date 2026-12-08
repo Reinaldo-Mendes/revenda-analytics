@@ -12,6 +12,8 @@ SELECT
     60 AS minutos_resposta_rapida,              -- lead lento = respondido depois disso ou sem resposta
     0.10::DOUBLE AS margem_alvo,               -- margem real desejada, em % do valor de venda
     5 AS vendas_minimas,                       -- abaixo disso, poucos dados para recomendar
+    20 AS leads_minimos,                       -- página Vendedores: abaixo disso, poucos dados
+    0.03::DOUBLE AS desconto_alto,             -- desconto acima de 3% do último preço anunciado
     -- página Compra: limites do lucro por dia, relativos ao lucro por dia da loja toda
     1.25::DOUBLE AS fator_comprar,             -- Comprar: 125% ou mais do lucro por dia da loja
     0.25::DOUBLE AS fator_evitar,              -- Evitar: menos de 25% do lucro por dia da loja

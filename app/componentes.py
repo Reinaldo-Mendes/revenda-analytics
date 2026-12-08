@@ -21,6 +21,7 @@ PAGINAS: dict[str, tuple[str, str, str]] = {
     "compra": ("paginas/compra.py", "Compra", ":material/shopping_cart:"),
     "vendas_margem": ("paginas/vendas_margem.py", "Vendas e margem", ":material/payments:"),
     "funil_portais": ("paginas/funil_portais.py", "Funil e portais", ":material/filter_alt:"),
+    "vendedores": ("paginas/vendedores.py", "Vendedores", ":material/badge:"),
     "financiamento": ("paginas/financiamento.py", "Financiamento", ":material/account_balance:"),
     "dados_brutos": ("paginas/dados_brutos.py", "Dados brutos", ":material/table_view:"),
     "seus_dados": ("paginas/seus_dados.py", "Seus dados", ":material/upload_file:"),

@@ -253,54 +253,9 @@ if len(a_vista):
         "ligar acima."
     )
 
-# ---- Por vendedor ----
-vendedores = consultar("SELECT * FROM analise.financiamento_vendedores")
-secao(
-    "Financiamento por vendedor",
-    "Quem oferece o financiamento: vendas financiadas e clientes com crédito aprovado que "
-    "pagaram à vista.",
-)
-vendedores = vendedores.sort_values("vendas_a_vista_com_ficha_aprovada", ascending=False)
-fig = barras_horizontais(
-    vendedores.vendedor.tolist(),
-    vendedores.vendas_a_vista_com_ficha_aprovada.tolist(),
-    "À vista com crédito aprovado",
-    formato="%{x} vendas",
-    textos=[
-        f"{formatar_numero(v.vendas_a_vista_com_ficha_aprovada)} à vista · "
-        f"{moeda(v.retorno_perdido_a_vista or 0)} perdidos"
-        for v in vendedores.itertuples()
-    ],
-    cores=[LARANJA] * len(vendedores),
-)
-mostrar(
-    fig,
-    pd.DataFrame(
-        {
-            "Vendedor": vendedores.vendedor,
-            "Vendas": vendedores.vendas,
-            "Financiadas": vendedores.vendas_financiadas,
-            "% financiadas": vendedores.pct_vendas_financiadas.map(formatar_pct),
-            "Retorno": vendedores.retorno.map(moeda),
-            "À vista com crédito aprovado": vendedores.vendas_a_vista_com_ficha_aprovada,
-            "Retorno perdido": vendedores.retorno_perdido_a_vista.fillna(0).map(moeda),
-        }
-    ),
-    {
-        "Vendedor": st.column_config.TextColumn(width=160),
-        "% financiadas": st.column_config.TextColumn(
-            help="Vendas financiadas em % das vendas do vendedor."
-        ),
-        "À vista com crédito aprovado": st.column_config.NumberColumn(
-            help="Vendas pagas à vista de clientes que tinham financiamento aprovado."
-        ),
-        "Retorno perdido": st.column_config.TextColumn(
-            help="Estimativa: valor pedido na ficha × % de retorno do banco no período."
-        ),
-    },
-)
-st.caption(
-    "Pagar à vista pode ser escolha do cliente. Mas, com crédito já aprovado, vale o vendedor "
-    "mostrar a conta do financiamento antes de fechar."
+# ---- Por vendedor: na página Vendedores ----
+link_pagina(
+    "vendedores",
+    "Financiamento por vendedor (clientes com crédito aprovado que pagaram à vista): Vendedores",
 )
 link_pagina("vendas_margem", "Onde o retorno do banco entra na margem real")

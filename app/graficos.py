@@ -305,17 +305,15 @@ def mapa_de_calor(
 ) -> go.Figure:
     """Grade em que a cor é o valor (linhas e colunas = índice e colunas da matriz).
 
-    `divergente=True`: azul acima de zero, vermelho abaixo e o meio transparente (some no fundo
-    claro ou escuro); `limite` é o valor em que a cor chega ao máximo, para um pico isolado não
-    apagar o resto. Sem isso, vai do azul-claro ao escuro em cores sólidas, e o Plotly escolhe
-    texto branco ou preto conforme a célula, legível nos dois temas.
+    `divergente=True`: azul acima de zero, laranja abaixo e cinza-claro no meio; `limite` é o
+    valor em que a cor chega ao máximo, para um pico isolado não apagar o resto. Sem isso, vai
+    do azul-claro ao escuro. Sempre cores sólidas: o Plotly escolhe texto branco ou preto
+    conforme a célula, legível nos dois temas.
     """
     if divergente:
-        escala = [
-            [0, "rgba(220,60,61,0.9)"],
-            [0.5, "rgba(140,140,140,0.15)"],
-            [1, "rgba(37,125,224,0.95)"],
-        ]
+        # cores sólidas: o Plotly escolhe texto preto ou branco pela cor da célula (com cor
+        # transparente ele erra no tema escuro). Laranja = abaixo (atenção), como no painel todo.
+        escala = [[0, SERIES[1]], [0.5, "#dfe3ea"], [1, SERIES[0]]]
         extremo = limite or matriz.abs().max().max()
         limites = {"zmin": -extremo, "zmax": extremo}
     else:
@@ -335,8 +333,9 @@ def mapa_de_calor(
     )
     if textos is not None:
         fig.update_traces(text=textos.to_numpy(), texttemplate="%{text}", textfont={"size": 12})
-    fig = aplicar_layout(fig, altura=max(260, 30 * len(matriz) + 50), legenda=False)
-    muitas = len(matriz.columns) > 7  # no celular, 12 rótulos deitados se sobrepõem
+    fig = aplicar_layout(fig, altura=max(260, 36 * len(matriz) + 50), legenda=False)
+    # no celular, muitos rótulos deitados se sobrepõem (12 meses, por exemplo); curtos cabem
+    muitas = sum(len(str(c)) for c in matriz.columns) > 60
     fig.update_xaxes(side="top", tickangle=-90 if muitas else 0, type="category", dtick=1)
     fig.update_yaxes(type="category")
     return eixo_de_categorias(fig)

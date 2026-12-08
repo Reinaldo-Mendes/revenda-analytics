@@ -10,24 +10,18 @@ import streamlit as st
 from componentes import cabecalho, link_pagina, secao, seletor_periodo
 from dados import calcular, consultar
 from diagnostico import periodo
-from formatacao import formatar_moeda, formatar_moeda_curta, formatar_numero, formatar_pct
+from formatacao import (
+    formatar_minutos,
+    formatar_moeda,
+    formatar_moeda_curta,
+    formatar_numero,
+    formatar_pct,
+)
 from graficos import SERIES, barras_horizontais, mostrar
 
 AZUL, LARANJA = SERIES[0], SERIES[1]
 PORTAL_CARO = 2  # custo por venda acima de 2x a mediana dos portais: laranja
 POUCOS_LEADS = 100  # faixa com menos leads que isso: conversão pouco confiável
-
-
-def minutos(valor: float) -> str:
-    """11 -> '11 min'; 248 -> '4 h 8 min'; 3000 -> '2,1 dias'."""
-    if pd.isna(valor):
-        return "—"
-    if valor < 60:
-        return f"{formatar_numero(valor)} min"
-    if valor < 1440:
-        horas, resto = divmod(int(round(valor)), 60)
-        return f"{horas} h {resto} min" if resto else f"{horas} h"
-    return f"{formatar_numero(valor / 1440, 1)} dias"
 
 
 def pct_de(parte: pd.Series, todo: pd.Series) -> pd.Series:
@@ -218,7 +212,7 @@ fig = barras_horizontais(
     formato="%{x:.1f}% dos leads",
     textos=[
         f"{formatar_pct(v.conversao_lead_venda)} dos leads · responde em "
-        f"{minutos(v.mediana_minutos_resposta)}"
+        f"{formatar_minutos(v.mediana_minutos_resposta)}"
         for v in vendedores.itertuples()
     ],
     cores=[LARANJA if v > resposta_rapida else AZUL for v in vendedores.mediana_minutos_resposta],
@@ -235,7 +229,7 @@ mostrar(
             "Venda": pct_de(vendedores.vendas_de_leads, vendedores.propostas),
             "Vendas": vendedores.vendas_de_leads,
             "Conversão": vendedores.conversao_lead_venda.map(formatar_pct),
-            "1ª resposta (mediana)": vendedores.mediana_minutos_resposta.map(minutos),
+            "1ª resposta (mediana)": vendedores.mediana_minutos_resposta.map(formatar_minutos),
             "Sem resposta": vendedores.pct_sem_resposta.map(formatar_pct),
         }
     ),

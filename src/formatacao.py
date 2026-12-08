@@ -64,3 +64,15 @@ def formatar_km(km: float) -> str:
 def formatar_dias(dias: int) -> str:
     """1 -> '1 dia'; 12 -> '12 dias'."""
     return f"{formatar_numero(dias)} {'dia' if dias == 1 else 'dias'}"
+
+
+def formatar_minutos(valor: float) -> str:
+    """11 -> '11 min'; 248 -> '4 h 8 min'; 3000 -> '2,1 dias'."""
+    if pd.isna(valor):
+        return "—"
+    if valor < 60:
+        return f"{formatar_numero(valor)} min"
+    if valor < 1440:
+        horas, resto = divmod(int(round(valor)), 60)
+        return f"{horas} h {resto} min" if resto else f"{horas} h"
+    return f"{formatar_numero(valor / 1440, 1)} dias"

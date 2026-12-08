@@ -17,6 +17,7 @@ TITULOS = {
     "compra.py": "Compra",
     "vendas_margem.py": "Vendas e margem",
     "funil_portais.py": "Funil e portais",
+    "vendedores.py": "Vendedores",
     "financiamento.py": "Financiamento",
     "dados_brutos.py": "Dados brutos",
     "seus_dados.py": "Seus dados",

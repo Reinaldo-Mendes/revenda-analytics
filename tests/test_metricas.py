@@ -622,3 +622,76 @@ def test_conversao_por_resposta_soma_os_leads(con):
         f"OR minutos_resposta > {corte}"
     ).fetchone()[0]
     assert lentos == c.leads_lentos
+
+
+# ---- Página Vendedores: os mesmos números de Funil, Vendas e margem e Financiamento ----
+
+
+def test_ficha_dos_vendedores_igual_as_outras_paginas(con):
+    ficha = tabela(con, "SELECT * FROM analise.vendedores_ficha WHERE NOT equipe")
+    margem = tabela(con, "SELECT * FROM analise.margem_por_vendedor").set_index("id_vendedor")
+    funil = tabela(con, "SELECT * FROM analise.funil_vendedores").set_index("id_vendedor")
+    fin = tabela(con, "SELECT * FROM analise.financiamento_vendedores").set_index("id_vendedor")
+    for v in ficha.itertuples():
+        assert v.vendas == margem.loc[v.id_vendedor, "vendas"]
+        assert v.margem_real == pytest.approx(margem.loc[v.id_vendedor, "margem_real"])
+        assert v.desconto_medio == pytest.approx(
+            margem.loc[v.id_vendedor, "descontos"] / margem.loc[v.id_vendedor, "vendas"]
+        )
+        assert v.conversao_lead_venda == pytest.approx(
+            funil.loc[v.id_vendedor, "conversao_lead_venda"]
+        )
+        assert v.mediana_minutos_resposta == funil.loc[v.id_vendedor, "mediana_minutos_resposta"]
+        assert v.pct_vendas_financiadas == pytest.approx(
+            fin.loc[v.id_vendedor, "pct_vendas_financiadas"]
+        )
+        assert v.retorno == pytest.approx(fin.loc[v.id_vendedor, "retorno"])
+
+
+def test_equipe_e_a_soma_dos_vendedores(con):
+    ficha = tabela(con, "SELECT * FROM analise.vendedores_ficha")
+    equipe, vend = ficha[ficha.equipe].iloc[0], ficha[~ficha.equipe]
+    for coluna in ("vendas", "margem_real", "descontos", "comissao", "leads", "vendas_de_leads"):
+        assert vend[coluna].sum() == pytest.approx(equipe[coluna]), coluna
+    assert equipe.vendas == valor(con, "SELECT count(*) FROM analise.margem_carros")
+    assert equipe.pct_vendas_financiadas == pytest.approx(
+        valor(con, "SELECT pct_vendas_financiadas FROM analise.financiamento_resumo")
+    )
+    etapas = dict(con.execute("SELECT etapa, leads FROM analise.funil_etapas").fetchall())
+    funil = tabela(con, "SELECT * FROM analise.vendedores_funil WHERE equipe").iloc[0]
+    assert funil.pct_venda == pytest.approx(etapas["Venda"] / etapas["Proposta"])
+    assert funil.pct_atendimento == pytest.approx(etapas["Atendimento"] / etapas["Lead"])
+
+
+@pytest.mark.parametrize(
+    ("view", "colunas"),
+    [
+        ("vendedores_desconto", ["vendas", "descontos", "vendas_desconto_alto"]),
+        ("vendedores_financiamento", ["vendas_de_leads", "vendas_com_ficha"]),
+        ("vendedores_giro", ["vendas", "mais_60", "mais_90"]),
+    ],
+)
+def test_recortes_dos_vendedores_somam_a_equipe(con, view, colunas):
+    t = tabela(con, f"SELECT * FROM analise.{view}")
+    equipe, vend = t[t.equipe].iloc[0], t[~t.equipe]
+    for coluna in colunas:
+        assert vend[coluna].sum() == equipe[coluna], coluna
+
+
+def test_leads_por_horario_somam_os_leads_do_periodo(con):
+    assert valor(con, "SELECT sum(leads) FROM analise.leads_por_horario") == valor(
+        con, "SELECT count(*) FROM analise.leads"
+    )
+
+
+def test_margem_ajustada_compara_com_o_mesmo_modelo(con):
+    """Se todas as vendas de um modelo fossem iguais, a diferença seria zero: média ponderada
+    das diferenças por vendedor = média das diferenças de todas as vendas."""
+    ajustada = tabela(con, "SELECT * FROM analise.vendedores_margem_ajustada")
+    geral = valor(
+        con,
+        "SELECT avg(d) FROM (SELECT pct_margem_real - median(pct_margem_real) "
+        "OVER (PARTITION BY id_modelo) AS d FROM analise.margem_carros)",
+    )
+    ponderada = (ajustada.margem_ajustada * ajustada.vendas).sum() / ajustada.vendas.sum()
+    assert ponderada == pytest.approx(geral)
