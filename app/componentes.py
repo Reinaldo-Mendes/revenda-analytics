@@ -82,12 +82,26 @@ def grade_de_cartoes(achados: list[Achado], com_link: bool = True) -> None:
                 cartao_achado(achado, com_link)
 
 
+def guardar_rotulo() -> None:
+    """Callback do seletor: guarda a opção escolhida, que vale para todas as páginas."""
+    st.session_state["periodo_rotulo"] = st.session_state["seletor_periodo"]
+
+
+def guardar_datas() -> None:
+    """Callback do calendário: guarda as datas só quando as duas foram escolhidas."""
+    datas = st.session_state["seletor_datas"]
+    if len(datas) == 2:  # enquanto escolhe, o calendário devolve só a primeira data
+        st.session_state["periodo_datas"] = tuple(datas)
+
+
 def seletor_periodo() -> None:
     """Seletor do período de análise, no topo das páginas que dependem dele.
 
-    A escolha vale para todas as páginas da sessão. O Streamlit apaga o estado de um widget
-    quando a página que o mostra sai da tela; por isso a escolha também fica guardada em chaves
-    próprias (`periodo_rotulo`, `periodo_datas`) e o widget é restaurado a partir delas.
+    A escolha vale para todas as páginas da sessão. O estado de um widget não sobrevive com
+    segurança à troca de página (o Streamlit pode recriá-lo com o valor padrão, a primeira
+    opção). Por isso a escolha fica em chaves próprias (`periodo_rotulo`, `periodo_datas`),
+    que só mudam quando o usuário mexe no seletor (callback `on_change`, como um listener em
+    Java), e o widget é sempre restaurado a partir delas antes de ser desenhado.
     Precisa rodar antes das consultas da página: elas leem o período do session_state.
     """
     ref = referencia()
@@ -97,28 +111,34 @@ def seletor_periodo() -> None:
     estado = st.session_state
     if estado.get("periodo_rotulo") not in rotulos:  # ex.: dados enviados com outro histórico
         estado["periodo_rotulo"] = PADRAO if PADRAO in rotulos else rotulos[0]
-    estado.setdefault("seletor_periodo", estado["periodo_rotulo"])
-    rotulo = st.selectbox(
+    estado["seletor_periodo"] = estado["periodo_rotulo"]
+    st.selectbox(
         "Período de análise",
         rotulos,
         key="seletor_periodo",
+        on_change=guardar_rotulo,
         help="Vale para vendas, margem, compra, funil e financiamento em todas as páginas. "
         "Estoque, carros parados e tarefas da semana mostram sempre a situação de hoje.",
     )
-    estado["periodo_rotulo"] = rotulo
+    rotulo = estado["periodo_rotulo"]
     if rotulo == PERSONALIZADO:
-        padrao = estado.get("periodo_datas", prontas.get(PADRAO, (inicio_hist, hoje)))
-        estado.setdefault("seletor_datas", padrao)
-        datas = st.date_input(
+        padrao = prontas.get(PADRAO, (inicio_hist, hoje))
+        inicio, fim = estado.setdefault("periodo_datas", padrao)
+        # datas fora do histórico (ex.: dados enviados depois da escolha) voltam ao padrão
+        if inicio < inicio_hist or fim > hoje or inicio > fim:
+            inicio, fim = estado["periodo_datas"] = padrao
+        # restaura o widget, exceto no meio de uma escolha (só a primeira data clicada)
+        if len(estado.get("seletor_datas", ())) != 1:
+            estado["seletor_datas"] = (inicio, fim)
+        st.date_input(
             "De / até",
             key="seletor_datas",
+            on_change=guardar_datas,
             min_value=inicio_hist,
             max_value=hoje,
             format="DD/MM/YYYY",
         )
-        if len(datas) == 2:  # enquanto escolhe, o calendário devolve só a primeira data
-            estado["periodo_datas"] = tuple(datas)
-        inicio, fim = estado.get("periodo_datas", padrao)
+        inicio, fim = estado["periodo_datas"]
     else:
         inicio, fim = prontas[rotulo]
     # o padrão fica como None: as views já usam os 12 meses sem precisar de SET VARIABLE

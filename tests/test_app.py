@@ -143,3 +143,24 @@ def test_financiamento_lista_os_mesmos_clientes_da_tarefa_em_qualquer_periodo():
     app.selectbox(key="seletor_periodo").set_value("Ano passado (2025)").run()
     assert not app.exception, [e.value for e in app.exception]
     assert any(c.value.startswith(f"{n} clientes, do contato") for c in app.caption)
+
+
+def test_datas_escolhidas_continuam_valendo_ao_trocar_de_pagina():
+    """Escolher as datas e ir de uma página com seletor para outra não volta aos 12 meses."""
+    from datetime import date
+
+    app = AppTest.from_file(str(PASTA_APP / "Home.py"), default_timeout=60).run()
+    app.selectbox(key="seletor_periodo").set_value("Escolher as datas").run()
+    app.date_input(key="seletor_datas").set_value((date(2025, 12, 1), date(2025, 12, 20))).run()
+    for pagina in ("vendas_margem.py", "compra.py", "estoque.py", "funil_portais.py"):
+        app.switch_page(f"paginas/{pagina}").run()
+        assert not app.exception, [e.value for e in app.exception]
+    app.switch_page("paginas/visao_geral.py").run()
+    assert app.selectbox(key="seletor_periodo").value == "Escolher as datas"
+    assert app.date_input(key="seletor_datas").value == (date(2025, 12, 1), date(2025, 12, 20))
+    assert "de 01/12/2025 a 20/12/2025" in resumo(app)
+    # e uma opção pronta escolhida depois também passa de página em página
+    app.selectbox(key="seletor_periodo").set_value("Últimos 3 meses").run()
+    app.switch_page("paginas/vendas_margem.py").run()
+    app.switch_page("paginas/visao_geral.py").run()
+    assert "nos últimos 3 meses" in resumo(app)
