@@ -8,7 +8,7 @@ src/sql/05_metricas_estoque.sql, as mesmas usadas pela Visão geral.
 import pandas as pd
 import streamlit as st
 
-from componentes import cabecalho, link_pagina, secao
+from componentes import area_larga, cabecalho, link_pagina, secao
 from dados import consultar, referencia
 from formatacao import (
     formatar_data,
@@ -315,43 +315,44 @@ st.caption(
 # ---- Todos os carros ----
 secao("Todos os carros no pátio", "Do mais antigo para o mais novo.")
 inicio_hist = ref.data_inicio.date()
-st.dataframe(
-    pd.DataFrame(
-        {
-            "Placa": carros.placa,
-            "Carro": carros.descricao + " " + carros.ano_modelo.astype(str),
-            "Situação": carros.acao,
-            "Origem": carros.origem,
-            "Entrada": [entrada(r, inicio_hist) for _, r in carros.iterrows()],
-            "Dias": carros.idade,
-            "Investido": carros.valor_investido.map(moeda),
-            "Preço anunciado": carros.preco_atual.map(moeda),
-            "FIPE hoje": carros.fipe_atual_ou_venda.map(moeda),
-            "Reduções": carros.qtd_reducoes,
-            "No plano": carros.no_plano.map({True: "Sim", False: "Não"}),
-            "Juros por dia": carros.custo_dia_juros.map(formatar_moeda),
-            "Rendimento perdido por dia": carros.custo_dia_oportunidade.map(formatar_moeda),
-        }
-    ),
-    hide_index=True,
-    column_config={
-        "Placa": st.column_config.TextColumn(width=80),
-        "Carro": st.column_config.TextColumn(width=200),
-        "Situação": st.column_config.TextColumn(
-            width=150,
-            help="Em preparação (sem anúncio), No prazo (até 60 dias) ou a ação sugerida para "
-            "os carros com mais de 60 dias.",
+with area_larga("tabela_estoque"):  # 13 colunas: a tabela usa a largura da tela
+    st.dataframe(
+        pd.DataFrame(
+            {
+                "Placa": carros.placa,
+                "Carro": carros.descricao + " " + carros.ano_modelo.astype(str),
+                "Situação": carros.acao,
+                "Origem": carros.origem,
+                "Entrada": [entrada(r, inicio_hist) for _, r in carros.iterrows()],
+                "Dias": carros.idade,
+                "Investido": carros.valor_investido.map(moeda),
+                "Preço anunciado": carros.preco_atual.map(moeda),
+                "FIPE hoje": carros.fipe_atual_ou_venda.map(moeda),
+                "Reduções": carros.qtd_reducoes,
+                "No plano": carros.no_plano.map({True: "Sim", False: "Não"}),
+                "Juros por dia": carros.custo_dia_juros.map(formatar_moeda),
+                "Rendimento perdido por dia": carros.custo_dia_oportunidade.map(formatar_moeda),
+            }
         ),
-        "Dias": st.column_config.NumberColumn(width=50),
-        "Investido": st.column_config.TextColumn(
-            help="Compra + preparação. Na consignação, só a preparação."
-        ),
-        "Reduções": st.column_config.NumberColumn(
-            width=70, help="Quantas vezes o preço do anúncio já foi reduzido."
-        ),
-        "No plano": st.column_config.TextColumn(
-            width=70, help="Financiado pelo banco no plano de estoque (floor plan)."
-        ),
-    },
-)
+        hide_index=True,
+        column_config={
+            "Placa": st.column_config.TextColumn(width=80),
+            "Carro": st.column_config.TextColumn(width=200),
+            "Situação": st.column_config.TextColumn(
+                width=150,
+                help="Em preparação (sem anúncio), No prazo (até 60 dias) ou a ação sugerida para "
+                "os carros com mais de 60 dias.",
+            ),
+            "Dias": st.column_config.NumberColumn(width=50),
+            "Investido": st.column_config.TextColumn(
+                help="Compra + preparação. Na consignação, só a preparação."
+            ),
+            "Reduções": st.column_config.NumberColumn(
+                width=70, help="Quantas vezes o preço do anúncio já foi reduzido."
+            ),
+            "No plano": st.column_config.TextColumn(
+                width=70, help="Financiado pelo banco no plano de estoque (floor plan)."
+            ),
+        },
+    )
 link_pagina("compra", "Quais modelos comprar para o estoque girar mais rápido")

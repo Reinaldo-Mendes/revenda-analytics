@@ -82,6 +82,25 @@ def grade_de_cartoes(achados: list[Achado], com_link: bool = True) -> None:
                 cartao_achado(achado, com_link)
 
 
+LARGURA_MAXIMA = 1400  # px: área larga para tabelas com muitas colunas
+
+
+def area_larga(chave: str):
+    """Container que passa da coluna central (layout "centered") e usa até 1.400 px da tela.
+
+    Para tabelas com muitas colunas: o resto da página continua centralizado. O Streamlit dá a
+    cada container com `key` a classe CSS `st-key-<chave>`; a margem negativa centraliza a área
+    na tela (o % da margem é da largura da coluna central). No celular, a área é a tela toda.
+    Uso: `with area_larga("tabela_estoque"): st.dataframe(...)`.
+    """
+    largura = f"min({LARGURA_MAXIMA}px, calc(100vw - 2rem))"
+    st.html(
+        f"<style>.st-key-{chave} {{ width: {largura}; max-width: none; "
+        f"margin-left: calc((100% - {largura}) / 2); }}</style>"
+    )
+    return st.container(key=chave)
+
+
 def guardar_rotulo() -> None:
     """Callback do seletor: guarda a opção escolhida, que vale para todas as páginas."""
     st.session_state["periodo_rotulo"] = st.session_state["seletor_periodo"]
