@@ -45,21 +45,14 @@ st.set_page_config(
     page_icon=":material/directions_car:",
     layout="wide",  # gráficos e tabelas com a largura toda da tela (apresentações)
 )
-# Texto com largura de leitura: linhas de mais de ~900 px cansam. Gráficos, tabelas e cartões
-# continuam com a largura toda. Os seletores são da versão do Streamlit (data-testid), estáveis
-# há várias versões; se mudarem, o pior caso é o texto voltar a ocupar a largura toda.
+# Uma largura máxima única para tudo (texto, cartões, gráficos e tabelas), centralizada: em tela
+# larga nada fica esticado de um lado e vazio do outro; em tela menor, o conteúdo usa a tela
+# toda. O seletor (data-testid) é do Streamlit, estável há várias versões; se mudar, o pior caso
+# é o conteúdo voltar a ocupar a largura toda.
+LARGURA_CONTEUDO = 1400  # px
 st.html(
-    "<style>"
-    "[data-testid='stMarkdownContainer'], [data-testid='stCaptionContainer'],"
-    " [data-testid='stHeading'], [data-testid='stAlert'], [data-testid='stSelectbox'],"
-    " [data-testid='stDateInput'], [data-testid='stFileUploader'] { max-width: 900px; }"
-    # caixas com borda só de texto (resumo, tarefas): da largura do texto, não da tela
-    " [data-testid='stLayoutWrapper']:not(:has([data-testid='stPlotlyChart'],"
-    " [data-testid='stDataFrame'], [data-testid='stHorizontalBlock'])) { max-width: 940px; }"
-    # linhas de KPIs e de cartões: duas colunas legíveis, sem esticar até a borda
-    " [data-testid='stHorizontalBlock']:not(:has([data-testid='stPlotlyChart'],"
-    " [data-testid='stDataFrame'])) { max-width: 1200px; }"
-    "</style>"
+    f"<style>[data-testid='stMainBlockContainer'] {{ max-width: {LARGURA_CONTEUDO}px; "
+    "margin-left: auto; margin-right: auto; }</style>"
 )
 
 paginas = [

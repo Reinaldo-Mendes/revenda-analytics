@@ -16,6 +16,7 @@ from diagnostico import (
 from formatacao import (
     formatar_data,
     formatar_mes,
+    formatar_mes_completo,
     formatar_moeda,
     formatar_moeda_curta,
     formatar_numero,
@@ -27,14 +28,13 @@ from periodo import dados_atrasados
 ref = referencia()
 cabecalho(
     "Visão geral",
-    f"Diagnóstico dos dados de {formatar_data(ref.data_inicio)} a "
-    f"{formatar_data(ref.data_referencia)}.",
+    f"Dados de {formatar_data(ref.data_inicio)} a {formatar_data(ref.data_referencia)} · "
+    "estoque e tarefas na última data",
 )
 if banco_enviado() is None:
     st.badge("Revenda e dados fictícios", icon=":material/science:", color="gray")
 else:
     st.badge("Dados enviados por você", icon=":material/upload_file:", color="blue")
-st.caption(f"Dados atualizados até {formatar_data(ref.data_referencia)}.")
 # aviso só com dados reais: na demonstração, a data fictícia não é "atraso"
 if banco_enviado() is not None and dados_atrasados(ref.data_referencia.date(), date.today()):
     st.info(
@@ -42,7 +42,9 @@ if banco_enviado() is not None and dados_atrasados(ref.data_referencia.date(), d
         "arquivos para ver a situação atual.",
         icon=":material/update:",
     )
-seletor_periodo()  # antes das consultas: elas leem o período escolhido
+seletor_periodo(
+    com_situacao=False
+)  # a data do estoque já está no topo; antes das consultas: elas leem o período escolhido
 
 # ---- Resumo em 30 segundos: o que o dono precisa saber antes de qualquer gráfico ----
 achados = calcular("principais_achados", principais_achados)
@@ -60,8 +62,7 @@ tarefas = calcular("tarefas_da_semana", tarefas_da_semana, com_periodo=False)  #
 if tarefas:
     secao(
         "Para fazer esta semana",
-        f"Situação em {formatar_data(ref.data_referencia)} (dados até essa data). Cada item "
-        "abre a lista na página de detalhe.",
+        "Cada item abre a lista na página de detalhe.",
     )
     with st.container(border=True):
         for tarefa in tarefas:
@@ -157,10 +158,10 @@ if com_impacto:
         "Calculado no período escolhido e convertido para um ano (carros parados: o estoque "
         "na data mais recente dos dados).",
     )
-    grade_de_cartoes(com_impacto)
+    grade_de_cartoes(com_impacto, "cartoes_impacto")
 if contexto:
     secao("Contexto")
-    grade_de_cartoes(contexto)
+    grade_de_cartoes(contexto, "cartoes_contexto")
 
 # ---- Carros vendidos por mês ----
 secao(
@@ -170,12 +171,16 @@ secao(
 )
 mensal = consultar("SELECT * FROM analise.vendas_mensais ORDER BY mes")
 rotulos = [formatar_mes(m) for m in mensal.mes]
+# 60 meses não cabem no eixo: rótulo só em janeiro de cada ano (com pouco histórico, todos)
+janeiros = [r for r, m in zip(rotulos, mensal.mes, strict=True) if m.month == 1]
 fig = barras_empilhadas(
     rotulos,
     {"Carros vendidos": mensal.vendas.tolist()},
     mensal.mes_completo.tolist(),
     formato="%{y:,.0f} carros",
     prefixo="",
+    marcas=janeiros if len(janeiros) >= 2 else rotulos,
+    nomes_completos=[formatar_mes_completo(m) for m in mensal.mes],
 )
 tabela = mensal.assign(
     Mês=rotulos,

@@ -6,6 +6,10 @@ from datetime import date
 
 import pandas as pd
 
+MESES = [
+    "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+    "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+]  # fmt: skip
 MESES_ABREV = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
 
 
@@ -45,6 +49,11 @@ def formatar_data(d: date | None) -> str:
 def formatar_mes(d: date) -> str:
     """date(2026, 11, 1) -> 'nov/2026'."""
     return f"{MESES_ABREV[d.month - 1]}/{d.year}"
+
+
+def formatar_mes_completo(d: date) -> str:
+    """date(2026, 11, 1) -> 'novembro de 2026' (para tooltips)."""
+    return f"{MESES[d.month - 1]} de {d.year}"
 
 
 def formatar_km(km: float) -> str:

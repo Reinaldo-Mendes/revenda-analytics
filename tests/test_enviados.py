@@ -133,7 +133,10 @@ def avisos_de_atraso(app) -> list[str]:
 
 def test_visao_geral_mostra_a_data_dos_dados_e_nao_avisa_na_demonstracao():
     app = AppTest.from_file(str(PASTA_APP / "Home.py"), default_timeout=60).run()
-    assert any(c.value.startswith("Dados atualizados até ") for c in app.caption)
+    # uma linha só com as datas, no topo (sem repetir na linha do período)
+    datas = [c.value for c in app.caption if c.value.startswith("Dados de ")]
+    assert datas and datas[0].endswith("· estoque e tarefas na última data")
+    assert not any("Estoque e tarefas: situação em" in c.value for c in app.caption)
     assert not avisos_de_atraso(app)  # data fictícia não é atraso
 
 

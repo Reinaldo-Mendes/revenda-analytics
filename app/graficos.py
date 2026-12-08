@@ -91,8 +91,14 @@ def barras_empilhadas(
     completos: list[bool] | None = None,
     formato: str = "R$ %{y:,.0f}",
     prefixo: str = "R$ ",
+    marcas: list[str] | None = None,
+    nomes_completos: list[str] | None = None,
 ) -> go.Figure:
-    """Barras empilhadas por mês (ou uma série só); meses incompletos aparecem esmaecidos."""
+    """Barras empilhadas por mês (ou uma série só); meses incompletos aparecem esmaecidos.
+
+    `marcas`: só estes rótulos aparecem no eixo X, na horizontal (ex.: janeiro de cada ano).
+    `nomes_completos`: o nome do mês no tooltip ('dezembro de 2021'), no lugar do rótulo curto.
+    """
     opacidade = [1.0 if c else 0.4 for c in completos] if completos else 1.0
     fig = go.Figure()
     for (nome, valores), cor in zip(series.items(), SERIES, strict=False):
@@ -101,13 +107,15 @@ def barras_empilhadas(
             y=valores,
             name=nome,
             marker={"color": cor, "opacity": opacidade, "line": {"width": 0}},
-            hovertemplate=f"<b>%{{x}}</b><br>{nome}: {formato}<extra></extra>",
+            customdata=nomes_completos or rotulos,
+            hovertemplate=f"<b>%{{customdata}}</b><br>{nome}: {formato}<extra></extra>",
         )
     fig.update_layout(barmode="stack", bargap=0.25)
     fig.update_yaxes(tickprefix=prefixo, tickformat=",.0f")
-    if len(series) == 1:  # uma série só: a legenda repetiria o título
-        return aplicar_layout(fig, legenda=False)
-    return aplicar_layout(fig)
+    fig = aplicar_layout(fig, legenda=len(series) > 1)  # uma série só: a legenda repetiria o título
+    if marcas is not None:  # depois do layout comum, que deixa os rótulos na vertical
+        fig.update_xaxes(tickmode="array", tickvals=marcas, ticktext=marcas, tickangle=0)
+    return fig
 
 
 def linha(

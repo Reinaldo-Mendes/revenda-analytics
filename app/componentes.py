@@ -82,13 +82,25 @@ def cartao_achado(achado: Achado, com_link: bool = True) -> None:
             link_pagina(achado.pagina, "Ver detalhes", ":material/arrow_forward:")
 
 
-def grade_de_cartoes(achados: list[Achado], com_link: bool = True) -> None:
-    """Cartões em duas colunas (no celular, o Streamlit empilha numa coluna só)."""
-    for i in range(0, len(achados), 2):
-        colunas = st.columns(2)
-        for coluna, achado in zip(colunas, achados[i : i + 2], strict=False):
-            with coluna:
-                cartao_achado(achado, com_link)
+LARGURA_CARTAO = 320  # px mínimos de um cartão: 3 por linha na tela larga, 2 na média, 1 no celular
+
+
+def grade_de_cartoes(achados: list[Achado], chave: str, com_link: bool = True) -> None:
+    """Cartões numa grade que se ajusta à tela (CSS grid, como um GridLayout que se adapta).
+
+    O st.columns tem número fixo de colunas; aqui cabem quantos cartões de LARGURA_CARTAO px
+    couberem na linha. A `chave` dá ao container a classe CSS st-key-<chave>.
+    """
+    st.html(
+        f"<style>.st-key-{chave} {{ display: grid; gap: 1rem; grid-template-columns: "
+        f"repeat(auto-fill, minmax(min({LARGURA_CARTAO}px, 100%), 1fr)); }}"
+        # cada cartão com a altura da linha: os da mesma linha terminam alinhados
+        f" .st-key-{chave} > div {{ width: auto; height: auto; align-self: stretch; }}"
+        f" .st-key-{chave} > div > [data-testid='stVerticalBlock'] {{ height: 100%; }}</style>"
+    )
+    with st.container(key=chave):
+        for achado in achados:
+            cartao_achado(achado, com_link)
 
 
 def guardar_rotulo() -> None:
@@ -103,7 +115,7 @@ def guardar_datas() -> None:
         st.session_state["periodo_datas"] = tuple(datas)
 
 
-def seletor_periodo() -> None:
+def seletor_periodo(com_situacao: bool = True) -> None:
     """Seletor do período de análise, no topo das páginas que dependem dele.
 
     A escolha vale para todas as páginas da sessão. O estado de um widget não sobrevive com
@@ -112,6 +124,8 @@ def seletor_periodo() -> None:
     que só mudam quando o usuário mexe no seletor (callback `on_change`, como um listener em
     Java), e o widget é sempre restaurado a partir delas antes de ser desenhado.
     Precisa rodar antes das consultas da página: elas leem o período do session_state.
+    `com_situacao=False`: a linha do período não repete a data do estoque (a Visão geral já a
+    mostra no topo).
     """
     ref = referencia()
     inicio_hist, hoje = ref.data_inicio.date(), ref.data_referencia.date()
@@ -154,8 +168,12 @@ def seletor_periodo() -> None:
         inicio, fim = prontas[rotulo]
     # o padrão fica como None: as views já usam os 12 meses sem precisar de SET VARIABLE
     estado[CHAVE_PERIODO] = None if rotulo == PADRAO else (inicio, fim)
+    situacao = (
+        f" Estoque e tarefas: situação em {formatar_data(hoje)} (dados até essa data)."
+        if com_situacao
+        else ""
+    )
     st.caption(
         f"Período: {formatar_data(inicio)} a {formatar_data(fim)} "
-        f"({descrever(inicio, fim, inicio_hist, hoje)}). Estoque e tarefas: situação em "
-        f"{formatar_data(hoje)} (dados até essa data)."
+        f"({descrever(inicio, fim, inicio_hist, hoje)}).{situacao}"
     )
