@@ -179,6 +179,8 @@ def resumo_geral(con: duckdb.DuckDBPyConnection) -> dict:
 def resumo_meses(con: duckdb.DuckDBPyConnection, qtd_historico: int = 12) -> dict:
     """Último mês completo, o mês de comparação e os últimos meses completos (minigráficos).
 
+    Sem nenhum mês completo nos dados, "atual" vem como None.
+
     A comparação é com o mesmo mês do ano anterior; sem ele no histórico, com o mês anterior.
     """
     meses = consultar_linhas(
@@ -191,6 +193,8 @@ def resumo_meses(con: duckdb.DuckDBPyConnection, qtd_historico: int = 12) -> dic
         ORDER BY mes
         """,
     )
+    if not meses:  # dados enviados com menos de um mês completo
+        return {"atual": None, "comparacao": None, "historico": []}
     atual = meses[-1]
     ano_antes = atual["mes"].replace(year=atual["mes"].year - 1)
     mesmo_mes = [m for m in meses if m["mes"] == ano_antes]

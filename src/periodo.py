@@ -33,7 +33,8 @@ def opcoes(inicio_historico: date, referencia: date) -> dict[str, tuple[date, da
     """Rótulo -> (início, fim) das opções prontas, cortadas no histórico.
 
     Opções que não têm nenhum dia dentro do histórico (ex.: "ano passado" num histórico de
-    3 meses) ficam de fora; as que passam do início do histórico começam nele.
+    3 meses) ficam de fora, e "Últimos N meses" só aparece se o histórico cobre os N meses
+    inteiros. As outras que passam do início do histórico começam nele.
     """
     ano = referencia.year
     candidatas = {f"Últimos {n} meses": ultimos_meses(referencia, n) for n in MESES_RECENTES} | {
@@ -47,7 +48,10 @@ def opcoes(inicio_historico: date, referencia: date) -> dict[str, tuple[date, da
     return {
         rotulo: (max(inicio, inicio_historico), min(fim, referencia))
         for rotulo, (inicio, fim) in candidatas.items()
-        if fim >= inicio_historico and inicio <= referencia
+        if fim >= inicio_historico
+        and inicio <= referencia
+        # "Últimos 6 meses" num histórico de 2 meses prometeria dados que não existem
+        and not (rotulo.startswith("Últimos") and inicio < inicio_historico)
     }
 
 

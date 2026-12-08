@@ -95,3 +95,33 @@ def test_sem_leads_o_resumo_nao_fala_de_portais(banco_minimo):
     textos = " ".join(textos_resumo(resumo_geral(banco_minimo), principais_achados(banco_minimo)))
     assert "leads" not in textos
     assert "dos carros vendidos saíram financiados" in textos
+
+
+@pytest.fixture(scope="module")
+def banco_recente(tabelas_demo, banco_minimo):
+    """Só os carros que entraram nos últimos 20 dias: histórico sem nenhum mês completo."""
+    ids = {
+        r[0]
+        for r in banco_minimo.execute(
+            """
+            SELECT id_veiculo FROM limpo.veiculos, analise.referencia AS r
+            WHERE data_entrada > r.data_referencia - 20
+            """
+        ).fetchall()
+    }
+    tabelas = {n: tabelas_demo[n] for n in OBRIGATORIAS}
+    tabelas["veiculos"] = tabelas["veiculos"][tabelas["veiculos"].codigo.isin(ids)]
+    tabelas["vendas"] = tabelas["vendas"][tabelas["vendas"].codigo_veiculo.isin(ids)]
+    return montar_banco(tabelas)
+
+
+@pytest.mark.parametrize("pagina", TITULOS)
+def test_todas_as_paginas_rodam_com_historico_de_poucos_dias(banco_recente, pagina):
+    app = AppTest.from_file(str(PASTA_APP / "Home.py"), default_timeout=60)
+    app.session_state["banco_enviado"] = banco_recente
+    app.run()
+    app.switch_page(f"paginas/{pagina}").run()
+    assert not app.exception, [e.value for e in app.exception]
+    seletor = [s for s in app.selectbox if s.key == "seletor_periodo"]
+    if seletor:  # "Últimos 12 meses" prometeria dados que não existem
+        assert "Últimos 12 meses" not in seletor[0].options

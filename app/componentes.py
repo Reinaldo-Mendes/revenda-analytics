@@ -44,12 +44,6 @@ def secao(titulo: str, subtitulo: str | None = None) -> None:
         st.caption(subtitulo)
 
 
-def em_construcao(conteudo: list[str]) -> None:
-    """Aviso de página ainda vazia, com a lista do que ela vai mostrar."""
-    itens = "\n".join(f"- {c}" for c in conteudo)
-    st.info(f"**Página em construção.** Vai mostrar:\n\n{itens}", icon=":material/construction:")
-
-
 def escolher_grafico(opcoes: list[str], chave: str) -> str:
     """Seletor do tipo de gráfico; a primeira opção é a padrão.
 

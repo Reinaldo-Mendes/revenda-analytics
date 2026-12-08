@@ -234,15 +234,21 @@ def secao_troca() -> None:
     col1, col2 = st.columns(2)
     escolhido = col1.selectbox("Modelo", troca.descricao, key="troca_modelo")
     linha = troca[troca.descricao == escolhido].iloc[0]
-    anos_fipe = consultar(
-        f"""
-        SELECT ano_modelo, valor_fipe::DOUBLE AS valor_fipe, mes_referencia
+    # a FIPE do mês mais recente de todos os modelos (uma consulta só, com cache); o filtro
+    # pelo modelo é feito no pandas: o código do modelo vem dos dados e nunca entra no SQL
+    fipe_atual = consultar(
+        """
+        SELECT id_modelo, ano_modelo, valor_fipe::DOUBLE AS valor_fipe
         FROM limpo.fipe
-        WHERE id_modelo = '{linha.id_modelo}'
-            AND mes_referencia = (SELECT max(mes_referencia) FROM limpo.fipe)
-        ORDER BY ano_modelo DESC
+        WHERE mes_referencia = (SELECT max(mes_referencia) FROM limpo.fipe)
         """
     )
+    anos_fipe = fipe_atual[fipe_atual.id_modelo == linha.id_modelo].sort_values(
+        "ano_modelo", ascending=False
+    )
+    if anos_fipe.empty:
+        st.info(f"Sem valor FIPE recente para o {escolhido} na tabela FIPE enviada.")
+        return
     ano = col2.selectbox("Ano do modelo", anos_fipe.ano_modelo, key="troca_ano")
     fipe = anos_fipe[anos_fipe.ano_modelo == ano].iloc[0]
     maximo = linha.pct_maximo_fipe * fipe.valor_fipe

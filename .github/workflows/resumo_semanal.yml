@@ -5,10 +5,9 @@
 name: Resumo semanal no Telegram
 
 on:
-  # Agendamento desligado até o gerador de dados e a mensagem ficarem prontos
-  # (sem os CSVs, o job falharia toda segunda). Para ligar, descomente as duas linhas:
-  # schedule:
-  #   - cron: "0 11 * * 1"  # o cron do GitHub usa UTC: 11h UTC = 8h em Brasília
+  # Sem os Secrets cadastrados, o job não falha: só mostra a mensagem no log.
+  schedule:
+    - cron: "0 11 * * 1"  # o cron do GitHub usa UTC: 11h UTC = 8h em Brasília
   workflow_dispatch:  # permite rodar na mão pela aba Actions
 
 jobs:

@@ -51,76 +51,85 @@ if tarefas:
         for tarefa in tarefas:
             link_pagina(tarefa.pagina, tarefa.texto, tarefa.icone)
 
+
 # ---- KPIs do último mês completo, contra o mesmo mês do ano anterior ----
-meses = calcular("resumo_meses", resumo_meses, com_periodo=False)  # o último mês, sempre
-atual, comparacao = meses["atual"], meses["comparacao"]
-historico = meses["historico"]
-nome_comparacao = formatar_mes(comparacao["mes"]) if comparacao else ""
-secao(
-    f"Resultado de {formatar_mes(atual['mes'])}",
-    f"Comparado com {nome_comparacao} (mesmo mês do ano anterior: a revenda tem meses mais "
-    "fortes e mais fracos). Minigráfico: últimos 12 meses completos."
-    if comparacao and comparacao["mes"].month == atual["mes"].month
-    else f"Comparado com {nome_comparacao}. Minigráfico: últimos meses completos.",
-)
+def resultado_do_mes(meses: dict) -> None:
+    """KPIs do último mês completo contra o mês de comparação, com minigráficos."""
+    if meses["atual"] is None:
+        st.caption(
+            "Resultado do mês: os dados ainda não têm um mês completo. Os números do período "
+            "estão no resumo acima."
+        )
+        return
+    atual, comparacao = meses["atual"], meses["comparacao"]
+    historico = meses["historico"]
+    nome_comparacao = formatar_mes(comparacao["mes"]) if comparacao else ""
+    secao(
+        f"Resultado de {formatar_mes(atual['mes'])}",
+        f"Comparado com {nome_comparacao} (mesmo mês do ano anterior: a revenda tem meses mais "
+        "fortes e mais fracos). Minigráfico: últimos 12 meses completos."
+        if comparacao and comparacao["mes"].month == atual["mes"].month
+        else (f"Comparado com {nome_comparacao}. " if comparacao else "")
+        + "Minigráfico: últimos meses completos.",
+    )
+
+    def variacao(chave: str) -> str | None:
+        """Variação contra o mês de comparação, com sinal (o st.metric colore pelo sinal)."""
+        if not comparacao or not comparacao[chave]:
+            return None
+        v = atual[chave] / comparacao[chave] - 1
+        return f"{'+' if v >= 0 else '-'}{formatar_pct(abs(v))} vs {nome_comparacao}"
+
+    def serie(chave: str, fator: float = 1) -> list[float]:
+        """Valores do minigráfico, do mais antigo para o mais recente."""
+        return [m[chave] * fator for m in historico]
+
+    col1, col2 = st.columns(2)
+    col1.metric(
+        "Carros vendidos",
+        formatar_numero(atual["vendas"]),
+        variacao("vendas"),
+        border=True,
+        chart_data=serie("vendas"),
+        chart_type="bar",
+    )
+    col2.metric(
+        "Faturamento",
+        formatar_moeda_curta(atual["faturamento"]),
+        variacao("faturamento"),
+        border=True,
+        chart_data=serie("faturamento"),
+        chart_type="area",
+        help="Soma dos valores de venda dos carros vendidos no mês.",
+    )
+    col1, col2 = st.columns(2)
+    col1.metric(
+        "Margem real",
+        formatar_moeda_curta(atual["margem_real"]),
+        variacao("margem_real"),
+        border=True,
+        chart_data=serie("margem_real"),
+        chart_type="area",
+        help="Valor de venda − compra (ou repasse, na consignação) − preparação + retorno do "
+        "banco − juros do plano de estoque − comissão do vendedor.",
+    )
+    pontos = (atual["pct_margem_real"] - comparacao["pct_margem_real"]) * 100 if comparacao else 0
+    col2.metric(
+        "Margem real (% do valor de venda)",
+        formatar_pct(atual["pct_margem_real"]),
+        f"{'+' if pontos >= 0 else '-'}{formatar_numero(abs(pontos), 1)} p.p. vs {nome_comparacao}"
+        if comparacao
+        else None,
+        delta_color="normal" if abs(pontos) >= 0.05 else "off",  # 0,0 p.p. não é alta
+        delta_arrow="auto" if abs(pontos) >= 0.05 else "off",
+        border=True,
+        chart_data=serie("pct_margem_real", 100),
+        chart_type="line",
+        help="p.p. = pontos percentuais: diferença direta entre duas porcentagens.",
+    )
 
 
-def variacao(chave: str) -> str | None:
-    """Variação percentual contra o mês de comparação, com sinal (o st.metric colore pelo sinal)."""
-    if not comparacao or not comparacao[chave]:
-        return None
-    v = atual[chave] / comparacao[chave] - 1
-    return f"{'+' if v >= 0 else '-'}{formatar_pct(abs(v))} vs {nome_comparacao}"
-
-
-def serie(chave: str, fator: float = 1) -> list[float]:
-    """Valores do minigráfico, do mais antigo para o mais recente."""
-    return [m[chave] * fator for m in historico]
-
-
-col1, col2 = st.columns(2)
-col1.metric(
-    "Carros vendidos",
-    formatar_numero(atual["vendas"]),
-    variacao("vendas"),
-    border=True,
-    chart_data=serie("vendas"),
-    chart_type="bar",
-)
-col2.metric(
-    "Faturamento",
-    formatar_moeda_curta(atual["faturamento"]),
-    variacao("faturamento"),
-    border=True,
-    chart_data=serie("faturamento"),
-    chart_type="area",
-    help="Soma dos valores de venda dos carros vendidos no mês.",
-)
-col1, col2 = st.columns(2)
-col1.metric(
-    "Margem real",
-    formatar_moeda_curta(atual["margem_real"]),
-    variacao("margem_real"),
-    border=True,
-    chart_data=serie("margem_real"),
-    chart_type="area",
-    help="Valor de venda − compra (ou repasse, na consignação) − preparação + retorno do "
-    "banco − juros do plano de estoque − comissão do vendedor.",
-)
-pontos = (atual["pct_margem_real"] - comparacao["pct_margem_real"]) * 100 if comparacao else 0
-col2.metric(
-    "Margem real (% do valor de venda)",
-    formatar_pct(atual["pct_margem_real"]),
-    f"{'+' if pontos >= 0 else '-'}{formatar_numero(abs(pontos), 1)} p.p. vs {nome_comparacao}"
-    if comparacao
-    else None,
-    delta_color="normal" if abs(pontos) >= 0.05 else "off",  # 0,0 p.p. não é alta
-    delta_arrow="auto" if abs(pontos) >= 0.05 else "off",
-    border=True,
-    chart_data=serie("pct_margem_real", 100),
-    chart_type="line",
-    help="p.p. = pontos percentuais: diferença direta entre duas porcentagens.",
-)
+resultado_do_mes(calcular("resumo_meses", resumo_meses, com_periodo=False))  # último mês
 
 # ---- Achados ----
 com_impacto = [a for a in achados if a.tipo != "info"]

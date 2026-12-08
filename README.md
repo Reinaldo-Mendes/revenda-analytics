@@ -46,7 +46,7 @@ O modelo de dados e a definição de margem real estão em [docs/modelo_de_dados
 
 ## Estado
 
-Pronto: pipeline, formatação, componentes visuais, bot (envio), o gerador de dados e o SQL de limpeza
+Pronto: pipeline, formatação, componentes visuais, bot do Telegram (resumo semanal), o gerador de dados e o SQL de limpeza
 e métricas (testado contra o gabarito do gerador e com conciliação: cada recorte soma o total).
 Todas as páginas estão prontas, com o seletor de período (padrão: últimos 12 meses). A página
 Seus dados aceita os 12 CSVs no formato do modelo (4 obrigatórios) e monta o painel em memória,

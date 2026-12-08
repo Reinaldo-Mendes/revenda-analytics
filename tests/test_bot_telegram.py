@@ -2,7 +2,6 @@
 
 from types import SimpleNamespace
 
-import duckdb
 import pytest
 
 import bot_telegram
@@ -17,11 +16,32 @@ def test_comparar():
     assert comparar(50, 0) == ""
 
 
-def test_mensagem_dentro_do_limite_e_com_link():
-    with duckdb.connect() as con:
-        texto = montar_mensagem(con, "https://exemplo.streamlit.app/?a=1&b=2")
+def test_mensagem_dentro_do_limite_e_com_link(con):
+    texto = montar_mensagem(con, "https://exemplo.streamlit.app/?a=1&b=2")
     assert len(texto) <= LIMITE_TELEGRAM
     assert "&amp;" in texto  # o link é escapado para o HTML do Telegram
+    assert "**" not in texto  # o negrito do painel virou <b>
+    assert "em construção" not in texto
+
+
+def test_mensagem_usa_os_mesmos_numeros_do_painel(con):
+    from diagnostico import tarefas_da_semana
+
+    s = bot_telegram.semana(con)
+    vendas = con.execute(
+        """
+        SELECT count(*) FROM analise.margem_carros_historico, analise.referencia AS r
+        WHERE data_venda > r.data_referencia - 7 AND data_venda <= r.data_referencia
+        """
+    ).fetchone()[0]
+    assert s["vendas"] == vendas
+    texto = montar_mensagem(con)
+    for tarefa in tarefas_da_semana(con):
+        assert tarefa.texto in texto
+
+
+def test_html_escapa_e_converte_negrito():
+    assert bot_telegram.html("**A & B** <x>") == "<b>A &amp; B</b> &lt;x&gt;"
 
 
 def resposta_falsa(status: int, corpo: dict):

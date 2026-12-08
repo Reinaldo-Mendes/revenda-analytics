@@ -26,11 +26,13 @@ def test_opcoes_prontas():
 
 
 def test_opcoes_cortadas_num_historico_curto():
-    """Dados enviados com 4 meses: sem 'ano passado'; 12 meses começa no início dos dados."""
+    """Dados enviados com 4 meses: sem 'ano passado' nem 12 e 6 meses (não cabem nos dados)."""
     inicio = date(2026, 8, 10)
     op = per.opcoes(inicio, HOJE)
     assert "Ano passado (2025)" not in op
-    assert op["Últimos 12 meses"] == (inicio, HOJE)
+    assert "Últimos 12 meses" not in op and "Últimos 6 meses" not in op
+    assert op["Últimos 3 meses"] == per.ultimos_meses(HOJE, 3)
+    assert op["Este ano (2026)"] == (inicio, HOJE)
     assert all(i >= inicio and f <= HOJE for i, f in op.values())
 
 

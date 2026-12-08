@@ -240,9 +240,13 @@ st.markdown(
     "(perto do CDI, o Certificado de Depósito Interbancário, base das aplicações de renda "
     "fixa), deixa de render esse valor por dia. Não sai do caixa, por isso **não** entra na "
     "margem real: aparece só nesta página.\n"
-    f"- **Por mês:** cerca de {formatar_moeda(custo_dia * 30, 0)} ao todo; só os "
-    f"{formatar_numero(resumo.parados)} carros parados custam "
-    f"{formatar_moeda(resumo.custo_dia_parados * 30, 0)} por mês."
+    f"- **Por mês:** cerca de {formatar_moeda(custo_dia * 30, 0)} ao todo"
+    + (
+        f"; só os {formatar_numero(resumo.parados)} carros parados custam "
+        f"{formatar_moeda(resumo.custo_dia_parados * 30, 0)} por mês."
+        if resumo.parados
+        else ". Nenhum carro parado (mais de 90 dias) hoje."
+    )
 )
 
 # ---- Preço anunciado x FIPE ----
