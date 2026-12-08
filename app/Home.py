@@ -13,21 +13,29 @@ import streamlit as st
 
 # Depois de um push, o Streamlit Cloud atualiza os arquivos mas mantém o processo Python: módulos
 # já importados (src/, app/) ficariam na versão antiga e quebrariam com o código novo
-# (ImportError). Este script roda a cada interação, então descartamos aqui os módulos do próprio
-# projeto para que sejam lidos de novo do disco. São pequenos (milissegundos) e os caches do
-# Streamlit continuam valendo, porque são guardados fora dos módulos.
+# (ImportError). Por isso, quando algum .py do projeto muda no disco, descartamos os módulos do
+# próprio projeto para que sejam lidos de novo. Só quando muda: o Streamlit roda as sessões de
+# vários visitantes ao mesmo tempo (threads do mesmo processo), e descartar a cada interação
+# faria uma sessão apagar módulos que outra está importando. Os caches do Streamlit continuam
+# valendo, porque são guardados fora dos módulos.
 PASTAS_DO_PROJETO = {
     Path(__file__).resolve().parent,
     Path(__file__).resolve().parent.parent / "src",
 }
-for nome, modulo in list(sys.modules.items()):
-    arquivo = getattr(modulo, "__file__", None)
-    if (
-        not nome.startswith("__")
-        and arquivo
-        and Path(arquivo).resolve().parent in PASTAS_DO_PROJETO
-    ):
-        del sys.modules[nome]
+versao_do_codigo = max(
+    arquivo.stat().st_mtime for pasta in PASTAS_DO_PROJETO for arquivo in pasta.glob("*.py")
+)
+# guardado no módulo sys, que vive o processo todo (um "campo estático" global, como em Java)
+if getattr(sys, "_revenda_versao_do_codigo", versao_do_codigo) != versao_do_codigo:
+    for nome, modulo in list(sys.modules.items()):
+        arquivo = getattr(modulo, "__file__", None)
+        if (
+            not nome.startswith("__")
+            and arquivo
+            and Path(arquivo).resolve().parent in PASTAS_DO_PROJETO
+        ):
+            sys.modules.pop(nome, None)  # outra sessão pode ter tirado antes: sem erro
+sys._revenda_versao_do_codigo = versao_do_codigo
 
 from componentes import PAGINAS  # noqa: E402
 from dados import CHAVE_ENVIADOS, CHAVE_PERIODO, banco_enviado  # noqa: E402
