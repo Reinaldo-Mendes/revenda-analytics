@@ -579,6 +579,44 @@ def achado_portal_caro(con: duckdb.DuckDBPyConnection, vezes: float = 2.0) -> Ac
     )
 
 
+def modelos_ate_metade(vendas: list[int]) -> int:
+    """Quantos modelos, do que mais vende para o que menos vende, somam metade das vendas.
+
+    Mesma conta na página Marcas e modelos e no cartão da Visão geral.
+    """
+    total, acumulado = sum(vendas), 0
+    for qtd, v in enumerate(vendas, start=1):
+        acumulado += v
+        if acumulado >= total / 2:
+            return qtd
+    return len(vendas)
+
+
+def achado_o_que_mais_vende(con: duckdb.DuckDBPyConnection) -> Achado | None:
+    """Contexto: a marca que mais vende, a concentração nos modelos e quem mais deixa margem."""
+    p = periodo(con)
+    marca = consultar_linha(con, "SELECT * FROM analise.vendas_por_marca LIMIT 1")
+    if not marca:
+        return None
+    modelos = consultar_linhas(
+        con,
+        "SELECT nome, vendas, margem_real::DOUBLE AS margem_real FROM analise.vendas_por_modelo",
+    )
+    melhor = max(modelos, key=lambda m: m["margem_real"])
+    metade = modelos_ate_metade([m["vendas"] for m in modelos])
+    return Achado(
+        "O que mais vende",
+        marca["marca"],
+        f"vendeu {contar(marca['vendas'], 'carro', 'carros')} {p.texto} "
+        f"({formatar_pct(marca['pct_vendas'], 0)} dos carros vendidos). Metade das vendas veio "
+        f"de {formatar_numero(metade)} dos {contar(len(modelos), 'modelo', 'modelos')}; o que "
+        f"mais deixou margem real foi o {melhor['nome']} "
+        f"({junto(formatar_moeda_curta(melhor['margem_real']))} no total).",
+        "info",
+        "marcas_modelos",
+    )
+
+
 def achado_financiadas(con: duckdb.DuckDBPyConnection) -> Achado | None:
     """Contexto: quanto das vendas sai financiado e quanto o banco devolve."""
     p = periodo(con)
@@ -629,6 +667,7 @@ def principais_achados(con: duckdb.DuckDBPyConnection) -> list[Achado]:
         achado_preparacao_sem_carro,
         achado_credito_aprovado,
         achado_portal_caro,
+        achado_o_que_mais_vende,
         achado_financiadas,
         achado_melhor_giro,
     )

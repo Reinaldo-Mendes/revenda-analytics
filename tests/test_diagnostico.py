@@ -168,3 +168,25 @@ def test_resumo_o_que_vende_usa_os_numeros_da_pagina_marcas_e_modelos(con):
         == con.execute("SELECT count(*) FROM analise.vendas_por_marca").fetchone()[0]
     )
     assert len(geral["mais_vendidos"]) == 3
+
+
+def test_modelos_ate_metade():
+    assert d.modelos_ate_metade([10, 5, 5]) == 1  # 10 de 20 já é metade
+    assert d.modelos_ate_metade([5, 4, 3, 2]) == 2
+    assert d.modelos_ate_metade([1]) == 1
+
+
+def test_o_que_mais_vende_igual_a_pagina_marcas_e_modelos(con, achados):
+    """Um conceito, um número: o cartão usa as views da página Marcas e modelos."""
+    a = por_tema(achados, "O que mais vende")
+    marca, vendas = con.execute(
+        "SELECT marca, vendas FROM analise.vendas_por_marca LIMIT 1"
+    ).fetchone()
+    assert a.valor == marca and a.texto.startswith(f"vendeu {vendas} carros")
+    assert a.tipo == "info" and a.pagina == "marcas_modelos"
+    melhor = valor(
+        con, "SELECT nome FROM analise.vendas_por_modelo ORDER BY margem_real DESC LIMIT 1"
+    )
+    assert f"foi o {melhor} (" in a.texto
+    modelos = valor(con, "SELECT count(*) FROM analise.vendas_por_modelo")
+    assert f" dos {modelos} modelos;" in a.texto

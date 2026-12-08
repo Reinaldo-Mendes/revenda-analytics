@@ -10,7 +10,7 @@ import streamlit as st
 
 from componentes import cabecalho, link_pagina, secao, seletor_periodo
 from dados import calcular, consultar
-from diagnostico import periodo
+from diagnostico import modelos_ate_metade, periodo
 from formatacao import formatar_moeda, formatar_moeda_curta, formatar_numero, formatar_pct
 from graficos import NEUTRO, SERIES, barras_horizontais, dispersao, mostrar
 
@@ -88,7 +88,7 @@ topo = modelos.head(QTD_DESTAQUES)
 por_margem = modelos.sort_values("margem_real", ascending=False)
 melhores = por_margem.head(QTD_DESTAQUES)
 piores = por_margem.tail(QTD_DESTAQUES).iloc[::-1] if len(modelos) > QTD_DESTAQUES * 2 else None
-metade = int((modelos.vendas.cumsum() < vendidos / 2).sum()) + 1  # modelos até metade das vendas
+metade = modelos_ate_metade(modelos.vendas.tolist())  # mesma conta do cartão da Visão geral
 frases = [
     f"**Marca que mais vende:** {mais.marca}, com {formatar_numero(mais.vendas)} carros "
     f"({formatar_pct(mais.pct_vendas, 0)} dos carros vendidos)."
