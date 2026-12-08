@@ -695,3 +695,28 @@ def test_margem_ajustada_compara_com_o_mesmo_modelo(con):
     )
     ponderada = (ajustada.margem_ajustada * ajustada.vendas).sum() / ajustada.vendas.sum()
     assert ponderada == pytest.approx(geral)
+
+
+def test_evolucao_por_vendedor_soma_a_ficha(con):
+    """Somando os meses (ou trimestres), vendas, margem e leads dão os números da ficha."""
+    evol = tabela(
+        con,
+        "SELECT vendedor, sum(vendas) AS vendas, sum(margem_real) AS margem_real, "
+        "sum(leads) AS leads, sum(vendas_de_leads) AS vendas_de_leads "
+        "FROM analise.vendedores_evolucao GROUP BY vendedor",
+    ).set_index("vendedor")
+    ficha = tabela(con, "SELECT * FROM analise.vendedores_ficha").set_index("vendedor")
+    for nome, linha in ficha.iterrows():
+        if not (linha.vendas or linha.leads):
+            continue
+        for coluna in ("vendas", "margem_real", "leads", "vendas_de_leads"):
+            assert evol.loc[nome, coluna] == pytest.approx(linha[coluna]), (nome, coluna)
+
+
+def test_evolucao_fica_trimestral_acima_de_24_meses(con, verdade):
+    cursor = com_periodo(con, verdade.data_inicio)  # histórico completo: 60 meses
+    evol = tabela(cursor, "SELECT * FROM analise.vendedores_evolucao")
+    assert evol.trimestral.all()
+    assert set(pd.to_datetime(evol.inicio_bloco).dt.month) <= {1, 4, 7, 10}
+    vendas = valor(cursor, "SELECT count(*) FROM analise.margem_carros")
+    assert evol[evol.equipe].vendas.sum() == vendas

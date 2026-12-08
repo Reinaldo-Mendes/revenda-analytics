@@ -13,13 +13,14 @@ from dados import calcular, consultar, referencia
 from diagnostico import periodo
 from formatacao import (
     formatar_data,
+    formatar_mes,
     formatar_minutos,
     formatar_moeda,
     formatar_moeda_curta,
     formatar_numero,
     formatar_pct,
 )
-from graficos import SERIES, barras_horizontais, mapa_de_calor, mostrar
+from graficos import NEUTRO, SERIES, barras_horizontais, linhas, mapa_de_calor, mostrar
 
 AZUL, LARANJA = SERIES[0], SERIES[1]
 PIOR = 0.20  # "muito pior que a equipe": 20% pior que o valor da loja toda (fica laranja)
@@ -136,6 +137,122 @@ st.caption(
     "Os números batem com as outras páginas: vendas, margem e desconto com Vendas e margem; "
     "leads, conversão e resposta com Funil e portais; financiamento com a página Financiamento."
 )
+
+# ---- 1b. Evolução por vendedor ----
+evolucao = consultar("SELECT * FROM analise.vendedores_evolucao")
+ativos = vendedores[(vendedores.vendas > 0) | (vendedores.leads > 0)]
+if not evolucao.empty and not ativos.empty:
+    trimestral = bool(evolucao.trimestral.iloc[0])
+    unidade = "Trimestre" if trimestral else "Mês"
+    secao(
+        "Evolução por vendedor",
+        f"Cada {unidade.lower()} {p.texto}, contra a equipe. "
+        + ("Por trimestre: o período passa de 24 meses." if trimestral else "Por mês."),
+    )
+    col1, col2 = st.columns(2)
+    escolhido_ev = col1.selectbox("Vendedor", sorted(ativos.vendedor), key="evolucao_vendedor")
+    n_vendedores = len(ativos)
+
+    def por_vendedor(linha: pd.Series) -> float:
+        """Carros vendidos: o da equipe vira média por vendedor, para comparar."""
+        return linha.vendas / n_vendedores if linha.equipe else linha.vendas
+
+    # rótulo -> (valor da linha ou None, texto do valor, eixo: formato, sufixo)
+    INDICADORES_EV = {
+        "Carros vendidos": (
+            por_vendedor,
+            lambda v: formatar_numero(v, 1 if v % 1 else 0),
+            (",.0f", ""),
+        ),
+        "Margem real (% do valor de venda)": (
+            lambda r: None if r.vendas < MIN_VENDAS else r.pct_margem_real * 100,
+            lambda v: f"{formatar_numero(v, 1)}%",
+            (",.0f", "%"),
+        ),
+        "Conversão (% dos leads que viraram venda)": (
+            lambda r: None if r.leads < MIN_LEADS else r.conversao_lead_venda * 100,
+            lambda v: f"{formatar_numero(v, 1)}%",
+            (",.1f", "%"),
+        ),
+        "Primeira resposta (mediana)": (
+            lambda r: None if r.leads < MIN_LEADS else r.mediana_minutos_resposta,
+            formatar_minutos,
+            (",.0f", " min"),
+        ),
+        "Leads sem resposta (% dos leads)": (
+            lambda r: None if r.leads < MIN_LEADS else r.pct_sem_resposta * 100,
+            lambda v: f"{formatar_numero(v, 1)}%",
+            (",.0f", "%"),
+        ),
+    }
+    indicador = col2.selectbox("Indicador", list(INDICADORES_EV), key="evolucao_indicador")
+    calcula, texto_de, (formato_eixo, sufixo_eixo) = INDICADORES_EV[indicador]
+
+    blocos = sorted(evolucao.inicio_bloco.unique())
+
+    def rotulo_bloco(b) -> str:
+        """'dez/2025' ou '4º tri/2025'."""
+        b = pd.Timestamp(b)
+        return f"{(b.month - 1) // 3 + 1}º tri/{b.year}" if trimestral else formatar_mes(b)
+
+    def serie(nome: str) -> list[float | None]:
+        """Valor de cada bloco; None (buraco) quando não há dados ou são poucos."""
+        linhas_nome = evolucao[evolucao.vendedor == nome].set_index("inicio_bloco")
+        valores = []
+        for b in blocos:
+            if b not in linhas_nome.index:
+                valores.append(0.0 if indicador == "Carros vendidos" else None)
+                continue
+            v = calcula(linhas_nome.loc[b])
+            valores.append(None if v is None or pd.isna(v) else float(v))
+        return valores
+
+    nome_equipe = "Média por vendedor" if indicador == "Carros vendidos" else "Equipe"
+    valores_ev = {escolhido_ev: serie(escolhido_ev), nome_equipe: serie("Equipe")}
+    textos_ev = {
+        k: [POUCOS if v is None else texto_de(v) for v in vs] for k, vs in valores_ev.items()
+    }
+    rotulos_ev = [rotulo_bloco(b) for b in blocos]
+    mostrar(
+        linhas(
+            rotulos_ev,
+            valores_ev,
+            formato_y=formato_eixo,
+            prefixo="",
+            sufixo=sufixo_eixo,
+            cores=[AZUL, NEUTRO],
+            textos_hover=textos_ev,
+        ),
+        pd.DataFrame({unidade: rotulos_ev, **textos_ev}),
+        {unidade: st.column_config.TextColumn(width=120)},
+    )
+    # primeiro e último bloco podem estar cortados pelo período (ex.: 08/12 a 31/12)
+    fim_bloco = (
+        (lambda b: pd.Timestamp(b) + pd.offsets.QuarterEnd(0))
+        if trimestral
+        else (lambda b: pd.Timestamp(b) + pd.offsets.MonthEnd(0))
+    )
+    cortados = []
+    if pd.Timestamp(blocos[0]) < pd.Timestamp(p.inicio):
+        cortados.append(f"{rotulos_ev[0]} conta a partir de {formatar_data(p.inicio)}")
+    if fim_bloco(blocos[-1]) > pd.Timestamp(p.fim):
+        cortados.append(f"{rotulos_ev[-1]}, até {formatar_data(p.fim)}")
+    st.caption(
+        (
+            f"Média por vendedor: carros vendidos pela loja ÷ {n_vendedores} vendedores. "
+            if indicador == "Carros vendidos"
+            else f"Equipe: a loja toda, o mesmo cálculo da ficha. Buraco na linha: "
+            f"{unidade.lower()} com menos de "
+            + (f"{MIN_VENDAS} vendas. " if "Margem" in indicador else f"{MIN_LEADS} leads. ")
+        )
+        + (
+            "; ".join(cortados) + " (período cortado: menos vendas e leads para todos). "
+            if cortados
+            else ""
+        )
+        + f"Somando os {'trimestres' if trimestral else 'meses'}, as vendas e os leads dão "
+        "os números da ficha."
+    )
 
 # ---- 2. Funil por vendedor ----
 funil = consultar("SELECT * FROM analise.vendedores_funil")

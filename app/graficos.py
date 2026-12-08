@@ -148,10 +148,28 @@ def linha(
     return aplicar_layout(fig, legenda=False)
 
 
-def linhas(rotulos: list[str], series: dict[str, list[float]]) -> go.Figure:
-    """Uma linha por série (até 3), em reais, com legenda."""
+def linhas(
+    rotulos: list[str],
+    series: dict[str, list[float | None]],
+    formato_y: str = ",.0f",
+    prefixo: str = "R$ ",
+    sufixo: str = "",
+    cores: list[str] | None = None,
+    textos_hover: dict[str, list[str]] | None = None,
+) -> go.Figure:
+    """Uma linha por série (até 3), com legenda e eixo a partir de zero.
+
+    Valor None vira um buraco na linha (mês com poucos dados), em vez de ligar os vizinhos.
+    `textos_hover`: texto pronto do tooltip por série (ex.: '4 h 8 min'), no lugar do número.
+    """
     fig = go.Figure()
-    for (nome, valores), cor in zip(series.items(), SERIES, strict=False):
+    cores = cores or SERIES
+    for (nome, valores), cor in zip(series.items(), cores, strict=False):
+        hover = (
+            "%{customdata}"
+            if textos_hover and nome in textos_hover
+            else f"{prefixo}%{{y:{formato_y}}}{sufixo}"
+        )
         fig.add_scatter(
             x=rotulos,
             y=valores,
@@ -159,9 +177,12 @@ def linhas(rotulos: list[str], series: dict[str, list[float]]) -> go.Figure:
             mode="lines+markers",
             line={"color": cor, "width": 2},
             marker={"size": 8, "color": cor},
-            hovertemplate=f"<b>%{{x}}</b><br>{nome}: R$ %{{y:,.0f}}<extra></extra>",
+            customdata=(textos_hover or {}).get(nome),
+            hovertemplate=f"<b>%{{x}}</b><br>{nome}: {hover}<extra></extra>",
         )
-    fig.update_yaxes(tickprefix="R$ ", tickformat=",.0f", rangemode="tozero")
+    fig.update_yaxes(
+        tickprefix=prefixo, ticksuffix=sufixo, tickformat=formato_y, rangemode="tozero"
+    )
     return aplicar_layout(fig)
 
 

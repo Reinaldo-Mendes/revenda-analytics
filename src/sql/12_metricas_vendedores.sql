@@ -216,3 +216,53 @@ WHERE (
     )
     OR (l.etapa_num = 3 AND l.motivo_perda IS NULL)
 ORDER BY data_lead DESC;
+
+-- Evolução por vendedor: cada mês do período (ou trimestre, se o período passa de 24 meses).
+-- Mesmas bases da ficha: somando os meses de um vendedor, dá o número dele na ficha.
+CREATE OR REPLACE VIEW analise.vendedores_evolucao AS
+WITH escala AS (
+    SELECT inicio, fim, date_diff('month', inicio, fim) >= 24 AS trimestral
+    FROM analise.periodo
+),
+vendas AS (
+    SELECT
+        CASE WHEN e.trimestral THEN date_trunc('quarter', m.data_venda)
+            ELSE date_trunc('month', m.data_venda) END AS inicio_bloco,
+        coalesce(m.vendedor, 'Equipe') AS vendedor,
+        m.vendedor IS NULL AS equipe,
+        count(*) AS vendas,
+        sum(m.valor_venda) AS faturamento,
+        sum(m.margem_real) AS margem_real
+    FROM analise.margem_carros AS m, escala AS e
+    GROUP BY GROUPING SETS ((inicio_bloco, m.vendedor), (inicio_bloco))
+),
+leads AS (
+    SELECT
+        CASE WHEN e.trimestral THEN date_trunc('quarter', l.data_no_periodo)
+            ELSE date_trunc('month', l.data_no_periodo) END AS inicio_bloco,
+        coalesce(l.vendedor, 'Equipe') AS vendedor,
+        l.vendedor IS NULL AS equipe,
+        count(*) AS leads,
+        count(*) FILTER (WHERE l.etapa_num >= 4) AS vendas_de_leads,
+        median(l.minutos_resposta) AS mediana_minutos_resposta,
+        count(*) FILTER (WHERE l.data_hora_primeira_resposta IS NULL) AS leads_sem_resposta
+    FROM analise.leads AS l, escala AS e
+    GROUP BY GROUPING SETS ((inicio_bloco, l.vendedor), (inicio_bloco))
+)
+SELECT
+    inicio_bloco,
+    (SELECT trimestral FROM escala) AS trimestral,
+    vendedor,
+    equipe,
+    coalesce(v.vendas, 0) AS vendas,
+    coalesce(v.faturamento, 0) AS faturamento,
+    coalesce(v.margem_real, 0) AS margem_real,
+    v.margem_real / nullif(v.faturamento, 0) AS pct_margem_real,
+    coalesce(l.leads, 0) AS leads,
+    coalesce(l.vendas_de_leads, 0) AS vendas_de_leads,
+    l.vendas_de_leads / nullif(l.leads, 0) AS conversao_lead_venda,
+    l.mediana_minutos_resposta,
+    l.leads_sem_resposta / nullif(l.leads, 0) AS pct_sem_resposta
+FROM vendas AS v
+FULL OUTER JOIN leads AS l USING (inicio_bloco, vendedor, equipe)
+ORDER BY inicio_bloco, equipe, vendedor;
