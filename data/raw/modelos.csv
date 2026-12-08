@@ -1,0 +1,20 @@
+﻿id_modelo;marca;modelo;motor;versao;categoria;cambio;combustivel
+ONIX-LT;Chevrolet;Onix;1.0;LT;Hatch compacto;Manual;Flex
+ONIX-PREMIER;Chevrolet;Onix;1.0 Turbo;Premier;Hatch compacto;Automático;Flex
+HB20-COMFORT;Hyundai;HB20;1.0;Comfort;Hatch compacto;Manual;Flex
+HB20-PLATINUM;Hyundai;HB20;1.0 Turbo;Platinum;Hatch compacto;Automático;Flex
+GOL-MPI;Volkswagen;Gol;1.0;MPI;Hatch compacto;Manual;Flex
+ARGO-DRIVE;Fiat;Argo;1.0;Drive;Hatch compacto;Manual;Flex
+POLO-MPI;Volkswagen;Polo;1.0;MPI;Hatch compacto;Manual;Flex
+KWID-ZEN;Renault;Kwid;1.0;Zen;Hatch compacto;Manual;Flex
+MOBI-LIKE;Fiat;Mobi;1.0;Like;Hatch compacto;Manual;Flex
+TCROSS-COMFORTLINE;Volkswagen;T-Cross;200 TSI;Comfortline;SUV compacto;Automático;Flex
+CRETA-ACTION;Hyundai;Creta;1.6;Action;SUV compacto;Automático;Flex
+RENEGADE-LONGITUDE;Jeep;Renegade;1.8;Longitude;SUV compacto;Automático;Flex
+TRACKER-LT;Chevrolet;Tracker;1.0 Turbo;LT;SUV compacto;Automático;Flex
+NIVUS-COMFORTLINE;Volkswagen;Nivus;200 TSI;Comfortline;SUV compacto;Automático;Flex
+STRADA-FREEDOM;Fiat;Strada;1.3;Freedom;Picape;Manual;Flex
+SAVEIRO-ROBUST;Volkswagen;Saveiro;1.6;Robust;Picape;Manual;Flex
+TORO-VOLCANO;Fiat;Toro;2.0 Diesel;Volcano;Picape;Automático;Diesel
+COROLLA-XEI;Toyota;Corolla;2.0;XEi;Sedã médio;Automático;Flex
+CIVIC-EXL;Honda;Civic;2.0;EXL;Sedã médio;Automático;Flex

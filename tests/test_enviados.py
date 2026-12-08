@@ -1,0 +1,97 @@
+"""Página "Seus dados": os CSVs enviados viram um banco em memória com o mesmo SQL do painel."""
+
+import duckdb
+import pytest
+from streamlit.testing.v1 import AppTest
+
+from enviados import (
+    ARQUIVOS,
+    colunas_do_modelo,
+    conferir,
+    identificar,
+    ler_csv,
+    modelo_zip,
+    montar_banco,
+)
+from pipeline import CAMINHO_BANCO, PASTA_BRUTOS, TABELAS_BRUTAS
+from test_app import PASTA_APP, TITULOS
+
+OBRIGATORIAS = [a.tabela for a in ARQUIVOS if a.obrigatorio]
+
+
+@pytest.fixture(scope="module")
+def tabelas_demo():
+    """Os CSVs da demonstração, lidos como se tivessem sido enviados."""
+    return {n: ler_csv((PASTA_BRUTOS / f"{n}.csv").read_bytes()) for n in TABELAS_BRUTAS}
+
+
+@pytest.fixture(scope="module")
+def banco_minimo(tabelas_demo):
+    """Só os arquivos obrigatórios: as outras tabelas entram vazias."""
+    return montar_banco({n: tabelas_demo[n] for n in OBRIGATORIAS})
+
+
+def test_mesmos_arquivos_dao_os_mesmos_numeros_da_demonstracao(tabelas_demo):
+    if not CAMINHO_BANCO.exists():
+        pytest.skip("banco da demonstração ainda não montado (rode src/pipeline.py)")
+    enviado = montar_banco(tabelas_demo)
+    with duckdb.connect(CAMINHO_BANCO, read_only=True) as demo:
+        for sql in (
+            "SELECT count(*), sum(margem_real) FROM analise.margem_carros",
+            "SELECT * FROM analise.resumo_estoque",
+            "SELECT * FROM analise.funil_etapas ORDER BY ordem",
+            "SELECT * FROM analise.qualidade_dados",
+        ):
+            assert enviado.execute(sql).fetchall() == demo.execute(sql).fetchall(), sql
+
+
+def test_so_os_obrigatorios_ja_montam_o_painel(banco_minimo):
+    assert banco_minimo.execute("SELECT count(*) FROM analise.margem_carros").fetchone()[0]
+    assert banco_minimo.execute("SELECT count(*) FROM analise.leads").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("pagina", TITULOS)
+def test_todas_as_paginas_rodam_com_dados_enviados_incompletos(banco_minimo, pagina):
+    app = AppTest.from_file(str(PASTA_APP / "Home.py"), default_timeout=60)
+    app.session_state["banco_enviado"] = banco_minimo
+    app.run()
+    app.switch_page(f"paginas/{pagina}").run()
+    assert not app.exception, [e.value for e in app.exception]
+
+
+def test_conferir_aponta_arquivo_e_coluna_faltando(tabelas_demo):
+    tabelas = {n: tabelas_demo[n] for n in OBRIGATORIAS if n != "vendas"}
+    tabelas["veiculos"] = tabelas["veiculos"].drop(columns=["placa"])
+    problemas = " ".join(conferir(tabelas))
+    assert "vendas.csv" in problemas
+    assert "veiculos.csv** sem as colunas: placa" in problemas
+
+
+def test_identifica_o_arquivo_pelo_nome():
+    assert identificar("Veículos.CSV") == "veiculos"
+    assert identificar("fichas financiamento.csv") == "fichas_financiamento"
+    assert identificar("relatorio.csv") is None
+
+
+def test_le_latin1_e_virgula():
+    tabela = ler_csv("placa,descrição\nABC1234,Gol\n,Onix\n".encode("latin-1"))
+    assert list(tabela.columns) == ["placa", "descrição"]
+    assert tabela.placa.isna().tolist() == [False, True]  # célula vazia vira NULL
+
+
+def test_modelo_tem_um_csv_por_tabela_com_o_cabecalho_certo():
+    import io
+    import zipfile
+
+    with zipfile.ZipFile(io.BytesIO(modelo_zip())) as zipado:
+        assert sorted(zipado.namelist()) == sorted(f"{n}.csv" for n in TABELAS_BRUTAS)
+        for nome, colunas in colunas_do_modelo().items():
+            assert list(ler_csv(zipado.read(f"{nome}.csv")).columns) == colunas
+
+
+def test_sem_leads_o_resumo_nao_fala_de_portais(banco_minimo):
+    from diagnostico import principais_achados, resumo_geral, textos_resumo
+
+    textos = " ".join(textos_resumo(resumo_geral(banco_minimo), principais_achados(banco_minimo)))
+    assert "leads" not in textos
+    assert "dos carros vendidos saíram financiados" in textos
