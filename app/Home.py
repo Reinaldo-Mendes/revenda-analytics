@@ -43,7 +43,23 @@ from dados import CHAVE_ENVIADOS, CHAVE_PERIODO, banco_enviado  # noqa: E402
 st.set_page_config(
     page_title="Revenda Analytics",
     page_icon=":material/directions_car:",
-    layout="centered",
+    layout="wide",  # gráficos e tabelas com a largura toda da tela (apresentações)
+)
+# Texto com largura de leitura: linhas de mais de ~900 px cansam. Gráficos, tabelas e cartões
+# continuam com a largura toda. Os seletores são da versão do Streamlit (data-testid), estáveis
+# há várias versões; se mudarem, o pior caso é o texto voltar a ocupar a largura toda.
+st.html(
+    "<style>"
+    "[data-testid='stMarkdownContainer'], [data-testid='stCaptionContainer'],"
+    " [data-testid='stHeading'], [data-testid='stAlert'], [data-testid='stSelectbox'],"
+    " [data-testid='stDateInput'], [data-testid='stFileUploader'] { max-width: 900px; }"
+    # caixas com borda só de texto (resumo, tarefas): da largura do texto, não da tela
+    " [data-testid='stLayoutWrapper']:not(:has([data-testid='stPlotlyChart'],"
+    " [data-testid='stDataFrame'], [data-testid='stHorizontalBlock'])) { max-width: 940px; }"
+    # linhas de KPIs e de cartões: duas colunas legíveis, sem esticar até a borda
+    " [data-testid='stHorizontalBlock']:not(:has([data-testid='stPlotlyChart'],"
+    " [data-testid='stDataFrame'])) { max-width: 1200px; }"
+    "</style>"
 )
 
 paginas = [

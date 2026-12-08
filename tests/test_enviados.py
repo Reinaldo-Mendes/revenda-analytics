@@ -125,3 +125,28 @@ def test_todas_as_paginas_rodam_com_historico_de_poucos_dias(banco_recente, pagi
     seletor = [s for s in app.selectbox if s.key == "seletor_periodo"]
     if seletor:  # "Últimos 12 meses" prometeria dados que não existem
         assert "Últimos 12 meses" not in seletor[0].options
+
+
+def avisos_de_atraso(app) -> list[str]:
+    return [i.value for i in app.info if "Atualize os arquivos" in i.value]
+
+
+def test_visao_geral_mostra_a_data_dos_dados_e_nao_avisa_na_demonstracao():
+    app = AppTest.from_file(str(PASTA_APP / "Home.py"), default_timeout=60).run()
+    assert any(c.value.startswith("Dados atualizados até ") for c in app.caption)
+    assert not avisos_de_atraso(app)  # data fictícia não é atraso
+
+
+def test_dados_enviados_antigos_mostram_aviso(banco_minimo):
+    from datetime import date
+
+    from periodo import dados_atrasados
+
+    app = AppTest.from_file(str(PASTA_APP / "Home.py"), default_timeout=60)
+    app.session_state["banco_enviado"] = banco_minimo
+    app.run()
+    ref = banco_minimo.execute("SELECT data_referencia FROM analise.referencia").fetchone()[0]
+    avisos = avisos_de_atraso(app)
+    assert bool(avisos) == dados_atrasados(ref, date.today())
+    if avisos:
+        assert avisos[0].startswith(f"Os dados mais recentes são de {ref:%d/%m}.")

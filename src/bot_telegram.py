@@ -91,7 +91,7 @@ def montar_mensagem(con: duckdb.DuckDBPyConnection, url_dashboard: str | None = 
             else "."
         ),
         "",
-        f"<b>Estoque hoje:</b> {contar(estoque[0], 'carro', 'carros')}, "
+        f"<b>Estoque em {formatar_data(s['hoje'])}:</b> {contar(estoque[0], 'carro', 'carros')}, "
         f"{formatar_moeda_curta(estoque[1] or 0)} investidos; "
         f"{contar(estoque[2], 'parado', 'parados')} há mais de 90 dias.",
     ]

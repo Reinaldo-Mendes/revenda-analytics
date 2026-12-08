@@ -461,18 +461,44 @@ def test_conta_da_avaliacao_de_troca_fecha(con):
     assert troca.pct_maximo_fipe.between(0.5, 1.1).all()
 
 
-def test_classificacao_da_compra_segue_a_regra(con):
-    modelos = tabela(con, "SELECT * FROM analise.compra_por_modelo")
-    media = valor(con, "SELECT sum(margem_real) / sum(valor_venda) FROM analise.margem_carros")
-    for m in modelos.itertuples():
-        if m.vendas < 5:
-            assert m.recomendacao == "Poucos dados"
-        elif m.dias_mediana <= 35 and m.pct_margem_real >= media:
-            assert m.recomendacao == "Comprar"
-        elif m.dias_mediana > 90 or m.pct_margem_real < 0.05:
-            assert m.recomendacao == "Evitar"
+@pytest.mark.parametrize(
+    "view", ["compra_por_modelo", "compra_por_faixa_preco", "compra_por_idade"]
+)
+def test_classificacao_da_compra_segue_a_regra(con, view):
+    """Comprar/Evitar pelo lucro por dia (o número das barras), relativo ao da loja toda."""
+    grupos = tabela(con, f"SELECT * FROM analise.{view}")
+    loja = valor(
+        con,
+        "SELECT sum(margem_real) / sum(greatest(dias_em_estoque, 1)) FROM analise.margem_carros",
+    )
+    for g in grupos.itertuples():
+        if g.vendas < 5:
+            assert g.recomendacao == "Poucos dados"
+        elif g.lucro_por_dia < 0.25 * loja or g.pct_margem_real < 0.05:
+            assert g.recomendacao == "Evitar"
+        elif g.lucro_por_dia >= 1.25 * loja:
+            assert g.recomendacao == "Comprar"
         else:
-            assert m.recomendacao == "Neutro"
+            assert g.recomendacao == "Neutro"
+
+
+@pytest.mark.parametrize(
+    "view", ["compra_por_modelo", "compra_por_faixa_preco", "compra_por_idade"]
+)
+def test_cor_segue_a_ordem_do_lucro_por_dia(con, view):
+    """Ordenando pelo lucro por dia, nenhum Comprar fica abaixo de um Neutro ou Evitar."""
+    grupos = tabela(
+        con,
+        f"SELECT * FROM analise.{view} WHERE recomendacao <> 'Poucos dados' "
+        "ORDER BY lucro_por_dia DESC",
+    )
+    nivel = {"Comprar": 2, "Neutro": 1, "Evitar": 0}
+    niveis = [nivel[r] for r in grupos.recomendacao]
+    # a margem abaixo de 5% pode rebaixar um grupo para Evitar; fora isso, a ordem é a da cor
+    sem_margem_baixa = [
+        n for n, pct in zip(niveis, grupos.pct_margem_real, strict=True) if pct >= 0.05
+    ]
+    assert sem_margem_baixa == sorted(sem_margem_baixa, reverse=True)
 
 
 def test_cascata_por_carro_fecha_com_a_margem_real(con):
@@ -576,3 +602,23 @@ def test_mix_conta_modelos_e_versoes(con):
     assert modelos.versoes.sum() == versoes
     marcas = tabela(con, "SELECT * FROM analise.vendas_por_marca")
     assert marcas.modelos.sum() == len(modelos)  # cada modelo é de uma marca só
+
+
+def test_conversao_por_resposta_soma_os_leads(con):
+    """Rápidos + lentos = todos os leads; lentos = respondidos depois de 1 hora + sem resposta."""
+    c = con.execute("SELECT * FROM analise.conversao_por_resposta").fetchdf().iloc[0]
+    assert c.leads_rapidos + c.leads_lentos == c.leads
+    assert c.leads_respondidos_tarde + c.leads_sem_resposta == c.leads_lentos
+    assert c.conversao_lentos == pytest.approx(c.vendas_lentos / c.leads_lentos)
+    partes = (
+        c.conversao_respondidos_tarde * c.leads_respondidos_tarde
+        + c.conversao_sem_resposta * c.leads_sem_resposta
+    )
+    assert partes / c.leads_lentos == pytest.approx(c.conversao_lentos)
+    # a coluna resposta_lenta de analise.leads é a única definição
+    corte = con.execute("SELECT minutos_resposta_rapida FROM analise.parametros").fetchone()[0]
+    lentos = con.execute(
+        f"SELECT count(*) FROM analise.leads WHERE minutos_resposta IS NULL "
+        f"OR minutos_resposta > {corte}"
+    ).fetchone()[0]
+    assert lentos == c.leads_lentos

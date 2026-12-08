@@ -68,3 +68,10 @@ def test_periodo_anterior_equivalente():
         date(2026, 2, 19),
         date(2026, 2, 28),
     )
+
+
+def test_dados_atrasados_so_depois_de_3_dias():
+    from periodo import dados_atrasados
+
+    assert not dados_atrasados(date(2026, 12, 5), date(2026, 12, 8))  # 3 dias: ainda em dia
+    assert dados_atrasados(date(2026, 12, 4), date(2026, 12, 8))

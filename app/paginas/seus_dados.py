@@ -86,9 +86,31 @@ st.caption(
 
 # ---- 2. Enviar ----
 secao("2. Envie os arquivos")
-arquivos = st.file_uploader(
-    "Arquivos CSV", type=["csv"], accept_multiple_files=True, label_visibility="collapsed"
+st.markdown(
+    "Arraste os arquivos CSV para a caixa abaixo ou clique em **Escolher arquivos**. Pode "
+    "enviar vários de uma vez; até 200 MB por arquivo."
 )
+# O st.file_uploader não tem parâmetro para os textos do botão e do limite (vêm em inglês:
+# "Upload" e "200MB per file • CSV"). Este CSS troca só esses dois textos, dentro deste
+# componente (classe st-key-arquivos_csv). Se uma versão nova do Streamlit mudar a estrutura,
+# o pior caso é voltar o texto em inglês: as instruções acima continuam valendo.
+st.html(
+    "<style>"
+    ".st-key-arquivos_csv [data-testid='stFileUploaderDropzone'] button"
+    " [data-testid='stMarkdownContainer'] p,"
+    " .st-key-arquivos_csv [data-testid='stFileUploaderDropzoneInstructions'] span"
+    " { font-size: 0; }"
+    ".st-key-arquivos_csv [data-testid='stFileUploaderDropzone'] button"
+    " [data-testid='stMarkdownContainer'] p::after"
+    " { content: 'Escolher arquivos'; font-size: 0.875rem; }"
+    ".st-key-arquivos_csv [data-testid='stFileUploaderDropzoneInstructions'] span::after"
+    " { content: 'Até 200 MB por arquivo · CSV'; font-size: 0.875rem; }"
+    "</style>"
+)
+with st.container(key="arquivos_csv"):  # a chave dá ao container a classe do CSS acima
+    arquivos = st.file_uploader(
+        "Arquivos CSV", type=["csv"], accept_multiple_files=True, label_visibility="collapsed"
+    )
 assinatura = tuple(a.file_id for a in arquivos)
 
 if arquivos and st.session_state.get("arquivo_enviado") != assinatura:
@@ -162,8 +184,8 @@ if con is not None:
     vendas = con.execute("SELECT count(*) FROM limpo.vendas").fetchone()[0]
     carros = con.execute("SELECT count(*) FROM analise.estoque_atual").fetchone()[0]
     st.success(
-        f"Dados de {formatar_data(ref[0])} a {formatar_data(ref[1])} (a data mais recente vira "
-        f'o "hoje" do painel): {formatar_numero(vendas)} vendas e '
+        f"Dados de {formatar_data(ref[0])} a {formatar_data(ref[1])} (o painel mostra a "
+        f"situação em {formatar_data(ref[1])}): {formatar_numero(vendas)} vendas e "
         f"{formatar_numero(carros)} carros no pátio.",
         icon=":material/check_circle:",
     )

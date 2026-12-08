@@ -47,16 +47,29 @@ SELECT
 FROM analise.perfil_vendidos
 GROUP BY ALL;
 
--- Classificação: com pelo menos 5 vendas,
---   Comprar = gira em até 35 dias (mediana) e tem margem real % igual ou acima da média geral
---   Evitar  = demora mais de 90 dias (mediana) ou tem margem real abaixo de 5% do valor de venda
-CREATE OR REPLACE MACRO classificar_compra(vendas, dias, pct) AS
+-- Referência da classificação: o lucro por dia da loja toda no período (mesma conta do
+-- resumo_compra, com todos os carros vendidos) e os limites que saem dele.
+CREATE OR REPLACE VIEW analise.referencia_compra AS
+SELECT
+    sum(m.margem_real) / sum(greatest(m.dias_em_estoque, 1)) AS lucro_por_dia_loja,
+    sum(m.margem_real) / sum(m.valor_venda) AS pct_margem_loja,
+    any_value(p.fator_comprar) * lucro_por_dia_loja AS limite_comprar,
+    any_value(p.fator_evitar) * lucro_por_dia_loja AS limite_evitar,
+    any_value(p.margem_minima) AS margem_minima,
+    any_value(p.vendas_minimas) AS vendas_minimas
+FROM analise.margem_carros AS m, analise.parametros AS p;
+
+-- Classificação pelo mesmo número das barras da página (lucro por dia), com pelo menos 5 vendas:
+--   Comprar = lucro por dia de 125% ou mais do da loja toda
+--   Evitar  = lucro por dia abaixo de 25% do da loja, ou margem real abaixo de 5% do valor de venda
+--   Neutro  = o resto
+CREATE OR REPLACE MACRO classificar_compra(vendas, lucro_dia, pct) AS
     CASE
-        WHEN vendas < (SELECT vendas_minimas FROM analise.parametros) THEN 'Poucos dados'
-        WHEN dias <= 35
-            AND pct >= (SELECT sum(margem_real) / sum(valor_venda) FROM analise.margem_carros)
-            THEN 'Comprar'
-        WHEN dias > 90 OR pct < 0.05 THEN 'Evitar'
+        WHEN vendas < (SELECT vendas_minimas FROM analise.referencia_compra) THEN 'Poucos dados'
+        WHEN lucro_dia < (SELECT limite_evitar FROM analise.referencia_compra)
+            OR pct < (SELECT margem_minima FROM analise.referencia_compra)
+            THEN 'Evitar'
+        WHEN lucro_dia >= (SELECT limite_comprar FROM analise.referencia_compra) THEN 'Comprar'
         ELSE 'Neutro'
     END;
 
@@ -65,7 +78,7 @@ SELECT
     m.descricao,
     m.categoria,
     r.*,
-    classificar_compra(r.vendas, r.dias_mediana, r.pct_margem_real) AS recomendacao,
+    classificar_compra(r.vendas, r.lucro_por_dia, r.pct_margem_real) AS recomendacao,
     (SELECT count(*) FROM analise.estoque_atual AS e WHERE e.id_modelo = r.chave) AS em_estoque,
     (SELECT count(*) FROM analise.estoque_atual AS e WHERE e.id_modelo = r.chave AND e.parado)
         AS parados
@@ -76,7 +89,7 @@ ORDER BY lucro_por_dia DESC;
 CREATE OR REPLACE VIEW analise.compra_por_faixa_preco AS
 SELECT
     r.*,
-    classificar_compra(r.vendas, r.dias_mediana, r.pct_margem_real) AS recomendacao,
+    classificar_compra(r.vendas, r.lucro_por_dia, r.pct_margem_real) AS recomendacao,
     (SELECT min(ordem_faixa_preco) FROM analise.perfil_vendidos AS p
         WHERE p.faixa_preco = r.chave) AS ordem
 FROM resumo_compra(faixa_preco) AS r
@@ -85,7 +98,7 @@ ORDER BY ordem;
 CREATE OR REPLACE VIEW analise.compra_por_idade AS
 SELECT
     r.*,
-    classificar_compra(r.vendas, r.dias_mediana, r.pct_margem_real) AS recomendacao,
+    classificar_compra(r.vendas, r.lucro_por_dia, r.pct_margem_real) AS recomendacao,
     (SELECT min(ordem_faixa_idade) FROM analise.perfil_vendidos AS p
         WHERE p.faixa_idade_carro = r.chave) AS ordem
 FROM resumo_compra(faixa_idade_carro) AS r

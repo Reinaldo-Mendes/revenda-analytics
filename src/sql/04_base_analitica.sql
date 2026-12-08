@@ -9,8 +9,13 @@ SELECT
     0.01::DOUBLE AS taxa_oportunidade_mensal,  -- rendimento do dinheiro próprio (próximo do CDI)
     90 AS dias_parado,                         -- "carro parado" = mais de 90 dias em estoque
     60 AS dias_envelhecendo,                   -- de 61 a 90 dias: alerta antes de virar parado
+    60 AS minutos_resposta_rapida,              -- lead lento = respondido depois disso ou sem resposta
     0.10::DOUBLE AS margem_alvo,               -- margem real desejada, em % do valor de venda
-    5 AS vendas_minimas;                       -- abaixo disso, poucos dados para recomendar
+    5 AS vendas_minimas,                       -- abaixo disso, poucos dados para recomendar
+    -- página Compra: limites do lucro por dia, relativos ao lucro por dia da loja toda
+    1.25::DOUBLE AS fator_comprar,             -- Comprar: 125% ou mais do lucro por dia da loja
+    0.25::DOUBLE AS fator_evitar,              -- Evitar: menos de 25% do lucro por dia da loja
+    0.05::DOUBLE AS margem_minima;             -- Evitar também: margem real abaixo de 5%
 
 -- Datas de referência: "hoje" é o último dia com movimento; o histórico tem até 5 anos.
 CREATE OR REPLACE TABLE analise.referencia AS

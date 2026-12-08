@@ -1,5 +1,7 @@
 """Visão geral: resumo do negócio, KPIs do último mês, o que fazer na semana e os achados."""
 
+from datetime import date
+
 import streamlit as st
 
 from componentes import cabecalho, grade_de_cartoes, link_pagina, secao, seletor_periodo
@@ -20,6 +22,7 @@ from formatacao import (
     formatar_pct,
 )
 from graficos import barras_empilhadas, mostrar
+from periodo import dados_atrasados
 
 ref = referencia()
 cabecalho(
@@ -31,6 +34,14 @@ if banco_enviado() is None:
     st.badge("Revenda e dados fictícios", icon=":material/science:", color="gray")
 else:
     st.badge("Dados enviados por você", icon=":material/upload_file:", color="blue")
+st.caption(f"Dados atualizados até {formatar_data(ref.data_referencia)}.")
+# aviso só com dados reais: na demonstração, a data fictícia não é "atraso"
+if banco_enviado() is not None and dados_atrasados(ref.data_referencia.date(), date.today()):
+    st.info(
+        f"Os dados mais recentes são de {formatar_data(ref.data_referencia)[:5]}. Atualize os "
+        "arquivos para ver a situação atual.",
+        icon=":material/update:",
+    )
 seletor_periodo()  # antes das consultas: elas leem o período escolhido
 
 # ---- Resumo em 30 segundos: o que o dono precisa saber antes de qualquer gráfico ----
@@ -38,7 +49,8 @@ achados = calcular("principais_achados", principais_achados)
 geral = calcular("resumo_geral", resumo_geral)
 secao(
     "Resumo do negócio",
-    "O que os dados mostram, em 30 segundos. Vendas no período escolhido; estoque de hoje.",
+    "O que os dados mostram, em 30 segundos. Vendas no período escolhido; estoque na data "
+    "mais recente dos dados.",
 )
 with st.container(border=True):
     st.markdown("\n".join(f"- {texto}" for texto in textos_resumo(geral, achados)))
@@ -46,7 +58,11 @@ with st.container(border=True):
 # ---- Para fazer esta semana ----
 tarefas = calcular("tarefas_da_semana", tarefas_da_semana, com_periodo=False)  # sempre hoje
 if tarefas:
-    secao("Para fazer esta semana", "Cada item abre a lista na página de detalhe.")
+    secao(
+        "Para fazer esta semana",
+        f"Situação em {formatar_data(ref.data_referencia)} (dados até essa data). Cada item "
+        "abre a lista na página de detalhe.",
+    )
     with st.container(border=True):
         for tarefa in tarefas:
             link_pagina(tarefa.pagina, tarefa.texto, tarefa.icone)
@@ -137,8 +153,9 @@ contexto = [a for a in achados if a.tipo == "info"]
 if com_impacto:
     secao(
         "Onde está o dinheiro",
-        "Do maior impacto em R$ por ano para o menor, no período escolhido (carros parados: "
-        "hoje). O impacto de períodos menores que um ano é anualizado só para ordenar.",
+        "O número de cada cartão é o impacto estimado em R$ por ano, do maior para o menor. "
+        "Calculado no período escolhido e convertido para um ano (carros parados: o estoque "
+        "na data mais recente dos dados).",
     )
     grade_de_cartoes(com_impacto)
 if contexto:

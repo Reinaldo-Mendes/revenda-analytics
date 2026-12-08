@@ -101,3 +101,11 @@ def descrever_anterior(inicio: date, fim: date) -> str:
         return f"nos {n} meses anteriores"
     a_inicio, a_fim = anterior(inicio, fim)
     return f"no período anterior ({formatar_data(a_inicio)} a {formatar_data(a_fim)})"
+
+
+DIAS_ATRASO = 3  # dados mais antigos que isso (em relação à data real): avisar o usuário
+
+
+def dados_atrasados(data_referencia: date, hoje: date, limite: int = DIAS_ATRASO) -> bool:
+    """True quando o dado mais recente tem mais de `limite` dias em relação à data real."""
+    return (hoje - data_referencia).days > limite

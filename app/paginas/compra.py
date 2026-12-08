@@ -7,10 +7,10 @@ classificação (Comprar / Evitar) é a mesma do achado "Modelos que não compen
 import pandas as pd
 import streamlit as st
 
-from componentes import cabecalho, link_pagina, secao, seletor_periodo
-from dados import calcular, consultar
+from componentes import ESCOLHA, cabecalho, link_pagina, secao, seletor_periodo
+from dados import calcular, consultar, referencia
 from diagnostico import periodo
-from formatacao import formatar_moeda, formatar_numero, formatar_pct
+from formatacao import formatar_data, formatar_moeda, formatar_numero, formatar_pct
 from graficos import NEUTRO, SERIES, barras_horizontais, mostrar
 
 AZUL, LARANJA = SERIES[0], SERIES[1]
@@ -53,7 +53,10 @@ COLUNAS_GRUPO = {
 
 
 def grafico_grupo(dados: pd.DataFrame, chave: str, nome: str) -> None:
-    """Barras de lucro por dia, uma por grupo, na cor da recomendação, e a tabela."""
+    """Barras de lucro por dia, uma por grupo, na cor da recomendação, e a tabela.
+
+    As linhas pontilhadas são os limites da classificação: a cor segue o tamanho da barra.
+    """
     fig = barras_horizontais(
         dados[chave].tolist(),
         dados.lucro_por_dia.tolist(),
@@ -61,11 +64,12 @@ def grafico_grupo(dados: pd.DataFrame, chave: str, nome: str) -> None:
         textos=[rotulo_barra(r) for _, r in dados.iterrows()],
         cores=[COR[r] for r in dados.recomendacao],
     )
+    for limite in (ref.limite_comprar, ref.limite_evitar):
+        fig.add_vline(x=limite, line={"color": NEUTRO, "dash": "dot", "width": 1})
     mostrar(
         fig,
         tabela_grupo(dados, nome, chave),
         {nome: st.column_config.TextColumn(width=200)} | COLUNAS_GRUPO,
-        largura=820,
     )
 
 
@@ -73,6 +77,8 @@ cabecalho("Compra", "O que comprar, o que evitar e quanto pagar numa troca.")
 seletor_periodo()  # antes das consultas: elas leem o período escolhido
 p = calcular("periodo", periodo)
 parametros = consultar("SELECT * FROM analise.parametros").iloc[0]
+ref_dados = referencia()  # data mais recente dos dados (a "situação" do estoque)
+ref = consultar("SELECT * FROM analise.referencia_compra").iloc[0]  # limites da classificação
 loja = consultar(
     """
     SELECT count(*) AS vendas, sum(margem_real) / sum(valor_venda) AS pct,
@@ -90,19 +96,25 @@ st.markdown(
     f"eles ficaram {formatar_numero(loja.dias)} dias no pátio (mediana) e deixaram "
     f"{formatar_pct(loja.pct)} do valor de venda de margem real."
 )
-with st.expander("Como cada grupo é classificado"):
+st.markdown(
+    f"**Como cada grupo é classificado:** pelo **lucro por dia** no pátio, o número das barras. "
+    f"Na loja toda, os carros deixaram {formatar_moeda(ref.lucro_por_dia_loja, 0)} por dia. "
+    f"**Comprar** (azul): {formatar_moeda(ref.limite_comprar, 0)} por dia ou mais "
+    f"({formatar_pct(parametros.fator_comprar, 0)} do da loja). **Evitar** (laranja): menos de "
+    f"{formatar_moeda(ref.limite_evitar, 0)} por dia "
+    f"({formatar_pct(parametros.fator_evitar, 0)} do da loja) ou margem real abaixo de "
+    f"{formatar_pct(ref.margem_minima, 0)} do valor de venda. **Neutro** (cinza): entre os dois. "
+    f"As linhas pontilhadas marcam os dois limites. Grupos com menos de {minimo} carros "
+    "vendidos ficam como **Poucos dados**."
+)
+with st.expander("Por que lucro por dia"):
     st.markdown(
-        f"Só entram na classificação os grupos com pelo menos {minimo} carros vendidos no "
-        "período; os outros aparecem como **Poucos dados**.\n"
-        f"- **Comprar** (azul): vende em até 35 dias (mediana) e deixa margem real igual ou "
-        f"acima da média da loja ({formatar_pct(loja.pct)} do valor de venda).\n"
-        "- **Evitar** (laranja): demora mais de 90 dias para vender (mediana) ou deixa menos "
-        "de 5% do valor de venda de margem real.\n"
-        "- **Neutro** (cinza): o resto. Pode comprar, mas sem prioridade.\n\n"
-        "As barras mostram o **lucro por dia**: a margem real dividida pelos dias que os "
-        "carros ficaram no pátio. Um carro que deixa R$ 10 mil em 20 dias rende mais para a "
-        "loja do que um que deixa R$ 12 mil em 100 dias, porque a vaga e o dinheiro voltam "
-        "antes para o próximo carro."
+        "O lucro por dia é a margem real dividida pelos dias que os carros ficaram no pátio. "
+        "Junta giro e margem num número só: um carro que deixa R$ 10 mil em 20 dias rende "
+        "mais para a loja do que um que deixa R$ 12 mil em 100 dias, porque a vaga e o "
+        "dinheiro voltam antes para o próximo carro. Por isso um modelo que demora um pouco "
+        "mais, mas deixa bem mais margem, pode ficar acima de um que vende rápido com margem "
+        "apertada. Os limites são relativos à própria loja: mudam com o período escolhido."
     )
 
 # ---- Modelos ----
@@ -126,14 +138,15 @@ if not evitar.empty:
     frases.append(
         f"**Evitar:** {', '.join(evitar.descricao)}"
         + (
-            f"; hoje há {formatar_numero(no_patio)} carros desses modelos no pátio."
+            f"; em {formatar_data(ref_dados.data_referencia)} havia {formatar_numero(no_patio)} "
+            "carros desses modelos no pátio."
             if no_patio
             else "."
         )
     )
 if frases:
     st.markdown("  \n".join(frases))
-with st.expander("Hoje no pátio, por modelo"):
+with st.expander(f"No pátio em {formatar_data(ref_dados.data_referencia)}, por modelo"):
     st.dataframe(
         pd.DataFrame(
             {
@@ -149,7 +162,10 @@ with st.expander("Hoje no pátio, por modelo"):
             "Parados": st.column_config.NumberColumn(help="No pátio há mais de 90 dias."),
         },
     )
-    st.caption("Situação de hoje, igual à página Estoque (não depende do período).")
+    st.caption(
+        f"Situação em {formatar_data(ref_dados.data_referencia)} (dados até essa data), igual "
+        "à página Estoque (não depende do período)."
+    )
 
 # ---- Faixa de preço e idade ----
 secao(
@@ -205,7 +221,6 @@ def secao_origem() -> None:
             }
         ),
         {"Margem real": st.column_config.TextColumn(help="Margem real em % do valor de venda.")},
-        largura=820,
     )
     mais_barata, mais_cara = origens.iloc[0], origens.iloc[-1]
     st.caption(
@@ -234,7 +249,7 @@ def secao_troca() -> None:
         )
         return
     col1, col2 = st.columns(2)
-    escolhido = col1.selectbox("Modelo", troca.descricao, key="troca_modelo")
+    escolhido = col1.selectbox("Modelo", troca.descricao, key="troca_modelo", placeholder=ESCOLHA)
     linha = troca[troca.descricao == escolhido].iloc[0]
     # a FIPE do mês mais recente de todos os modelos (uma consulta só, com cache); o filtro
     # pelo modelo é feito no pandas: o código do modelo vem dos dados e nunca entra no SQL
@@ -251,12 +266,14 @@ def secao_troca() -> None:
     if anos_fipe.empty:
         st.info(f"Sem valor FIPE recente para o {escolhido} na tabela FIPE enviada.")
         return
-    ano = col2.selectbox("Ano do modelo", anos_fipe.ano_modelo, key="troca_ano")
+    ano = col2.selectbox(
+        "Ano do modelo", anos_fipe.ano_modelo, key="troca_ano", placeholder=ESCOLHA
+    )
     fipe = anos_fipe[anos_fipe.ano_modelo == ano].iloc[0]
     maximo = linha.pct_maximo_fipe * fipe.valor_fipe
 
     col1, col2 = st.columns(2)
-    col1.metric("FIPE de hoje", formatar_moeda(fipe.valor_fipe, 0), border=True)
+    col1.metric("FIPE atual", formatar_moeda(fipe.valor_fipe, 0), border=True)
     col2.metric(
         f"Pagar no máximo ({formatar_pct(linha.pct_maximo_fipe)} da FIPE)",
         formatar_moeda(maximo, 0),
@@ -333,4 +350,4 @@ def secao_troca() -> None:
 
 secao_origem()
 secao_troca()
-link_pagina("estoque", "Ver os carros que estão parados hoje")
+link_pagina("estoque", "Ver os carros parados no pátio")

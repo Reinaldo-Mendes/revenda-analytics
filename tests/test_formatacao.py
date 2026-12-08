@@ -69,3 +69,9 @@ def test_achados_ordenados_por_impacto_com_contexto_no_fim():
     contexto = achado("info", 99_999)
     pequeno, grande = achado("alerta", 1_000), achado("oportunidade", 50_000)
     assert ordenar_por_impacto([contexto, pequeno, grande]) == [grande, pequeno, contexto]
+
+
+def test_formatar_moeda_sem_menos_zero():
+    """-0,15 arredondado para inteiro é zero: nada de '-R$ 0'."""
+    assert formatar_moeda(-0.15, 0) == "R$ 0"
+    assert formatar_moeda(-0.6, 0) == "-R$ 1"

@@ -165,3 +165,18 @@ def test_datas_escolhidas_continuam_valendo_ao_trocar_de_pagina():
     app.switch_page("paginas/vendas_margem.py").run()
     app.switch_page("paginas/visao_geral.py").run()
     assert "nos últimos 3 meses" in resumo(app)
+
+
+def test_funil_e_visao_geral_mostram_a_mesma_conversao_dos_leads_lentos():
+    """Lead lento = depois de 1 hora ou sem resposta: o mesmo % no Funil e na Visão geral."""
+    import re
+
+    app = AppTest.from_file(str(PASTA_APP / "Home.py"), default_timeout=60).run()
+    cartao = next(m.value for m in app.markdown if "foram respondidos depois de 1 hora" in m.value)
+    lentos, rapidos = re.search(r"venda em ([\d,]+%) dos casos, contra ([\d,]+%)", cartao).groups()
+    app.switch_page("paginas/funil_portais.py").run()
+    frase = next(c.value for c in app.caption if c.value.startswith("Respondidos em até 1 hora"))
+    assert frase.startswith(
+        f"Respondidos em até 1 hora: {rapidos} viraram venda. Depois de 1 hora ou sem "
+        f"resposta: {lentos}."
+    )

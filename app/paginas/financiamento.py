@@ -7,7 +7,7 @@ revenda em cada venda financiada (entra na margem real). Ficha: o pedido de cré
 import pandas as pd
 import streamlit as st
 
-from componentes import area_larga, cabecalho, link_pagina, secao, seletor_periodo
+from componentes import cabecalho, link_pagina, secao, seletor_periodo
 from dados import calcular, consultar, referencia
 from diagnostico import periodo
 from formatacao import (
@@ -90,44 +90,43 @@ ligar = consultar("SELECT * FROM analise.credito_aprovado_recente")
 secao(
     "Para ligar esta semana",
     f"Clientes com crédito aprovado nos últimos 30 dias (até {formatar_data(ref.data_referencia)})"
-    " que ainda não compraram. Situação de hoje: não depende do período escolhido.",
+    " que ainda não compraram até essa data. Não depende do período escolhido.",
 )
 if ligar.empty:
-    st.caption("Nenhum cliente nesta situação hoje.")
+    st.caption("Nenhum cliente nesta situação.")
 else:
-    with area_larga("tabela_ligar", 1160):
-        st.dataframe(
-            pd.DataFrame(
-                {
-                    "Lead": ligar.id_lead,
-                    "Contato": ligar.data_lead.map(formatar_data),
-                    "Vendedor": ligar.vendedor,
-                    "Carro de interesse": ligar.carro.fillna("—"),
-                    "No pátio": ligar.situacao_carro.map(
-                        {"Em estoque": "Sim", "Vendido": "Não"}
-                    ).fillna("—"),
-                    "Crédito": ligar.valor_solicitado.map(moeda),
-                    "Bancos": ligar.bancos,
-                    "Parou em": ligar.etapa_final,
-                    "Motivo anotado": ligar.motivo_perda.fillna("—"),
-                }
+    st.dataframe(
+        pd.DataFrame(
+            {
+                "Lead": ligar.id_lead,
+                "Contato": ligar.data_lead.map(formatar_data),
+                "Vendedor": ligar.vendedor,
+                "Carro de interesse": ligar.carro.fillna("—"),
+                "No pátio": ligar.situacao_carro.map(
+                    {"Em estoque": "Sim", "Vendido": "Não"}
+                ).fillna("—"),
+                "Crédito": ligar.valor_solicitado.map(moeda),
+                "Bancos": ligar.bancos,
+                "Parou em": ligar.etapa_final,
+                "Motivo anotado": ligar.motivo_perda.fillna("—"),
+            }
+        ),
+        hide_index=True,
+        column_config={
+            "Lead": st.column_config.TextColumn(
+                width=80, help="Código do lead: o contato do cliente fica no sistema da loja."
             ),
-            hide_index=True,
-            column_config={
-                "Lead": st.column_config.TextColumn(
-                    width=80, help="Código do lead: o contato do cliente fica no sistema da loja."
-                ),
-                "Carro de interesse": st.column_config.TextColumn(width=230),
-                "No pátio": st.column_config.TextColumn(
-                    width=70,
-                    help="O carro de interesse ainda está à venda? Se não, ofereça um parecido.",
-                ),
-                "Crédito": st.column_config.TextColumn(
-                    width=90, help="Valor pedido na ficha aprovada (o maior, se houve mais de uma)."
-                ),
-                "Parou em": st.column_config.TextColumn(help="Última etapa do funil do lead."),
-            },
-        )
+            "Carro de interesse": st.column_config.TextColumn(width=230),
+            "No pátio": st.column_config.TextColumn(
+                width=70,
+                help="O carro de interesse ainda está à venda? Se não, ofereça um parecido.",
+            ),
+            "Crédito": st.column_config.TextColumn(
+                width=90, help="Valor pedido na ficha aprovada (o maior, se houve mais de uma)."
+            ),
+            "Parou em": st.column_config.TextColumn(help="Última etapa do funil do lead."),
+        },
+    )
     st.caption(
         f"{formatar_numero(len(ligar))} clientes, do contato mais recente para o mais antigo. "
         "Quem anotou que comprou em outro lugar não entra na lista."
@@ -179,7 +178,6 @@ mostrar(
         "Aprovação": st.column_config.TextColumn(help="Fichas aprovadas em % das enviadas."),
         "Retorno %": st.column_config.TextColumn(help="Retorno em % do valor financiado."),
     },
-    largura=880,
 )
 st.caption(
     "Bancos fictícios. Quando mais de um banco aprova a mesma ficha, vale oferecer primeiro o de "
@@ -300,7 +298,6 @@ mostrar(
             help="Estimativa: valor pedido na ficha × % de retorno do banco no período."
         ),
     },
-    largura=840,
 )
 st.caption(
     "Pagar à vista pode ser escolha do cliente. Mas, com crédito já aprovado, vale o vendedor "

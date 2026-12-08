@@ -16,8 +16,8 @@ def formatar_numero(valor: float, casas: int = 0) -> str:
 
 
 def formatar_moeda(valor: float, casas: int = 2) -> str:
-    """1234.5 -> 'R$ 1.234,50'; negativos ficam '-R$ 10,00'."""
-    sinal = "-" if valor < 0 else ""
+    """1234.5 -> 'R$ 1.234,50'; negativos ficam '-R$ 10,00' (e -0,15 com 0 casas, 'R$ 0')."""
+    sinal = "-" if round(valor, casas) < 0 else ""
     return f"{sinal}R$ {formatar_numero(abs(valor), casas)}"
 
 

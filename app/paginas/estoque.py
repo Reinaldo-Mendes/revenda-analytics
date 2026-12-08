@@ -8,7 +8,7 @@ src/sql/05_metricas_estoque.sql, as mesmas usadas pela Visão geral.
 import pandas as pd
 import streamlit as st
 
-from componentes import area_larga, cabecalho, link_pagina, secao
+from componentes import cabecalho, link_pagina, secao
 from dados import consultar, referencia
 from formatacao import (
     formatar_data,
@@ -18,7 +18,7 @@ from formatacao import (
     formatar_numero,
     formatar_pct,
 )
-from graficos import NEUTRO, SERIES, barras_horizontais, dispersao, mostrar, sem_simbolos
+from graficos import NEUTRO, SERIES, barras_horizontais, dispersao, mostrar
 
 AZUL, LARANJA = SERIES[0], SERIES[1]  # azul = ok, laranja = problema/parado (todo o painel)
 ACOES = {  # ação -> (aba, explicação). A ordem é a de prioridade.
@@ -58,7 +58,8 @@ ref = referencia()
 hoje = ref.data_referencia.date()
 cabecalho(
     "Estoque",
-    f"Situação de hoje, {formatar_data(hoje)}. Esta página não depende do período escolhido "
+    f"Situação em {formatar_data(hoje)} (dados até essa data). Esta página não depende do "
+    "período escolhido "
     "nas outras.",
 )
 
@@ -118,7 +119,7 @@ for aba, (acao, (_, explicacao)) in zip(abas, ACOES.items(), strict=True):
         st.markdown(explicacao)
         grupo = carros[carros.acao == acao]
         if grupo.empty:
-            st.caption("Nenhum carro nesta situação hoje.")
+            st.caption("Nenhum carro nesta situação.")
             continue
         tabela = pd.DataFrame(
             {
@@ -128,9 +129,9 @@ for aba, (acao, (_, explicacao)) in zip(abas, ACOES.items(), strict=True):
                 "Preço anunciado": grupo.preco_atual.map(moeda),
                 "Preço sugerido": grupo.preco_sugerido.map(moeda),
                 "Redução": grupo.reducao_sugerida.map(moeda),
-                "FIPE hoje": grupo.fipe_atual_ou_venda.map(moeda),
+                "FIPE atual": grupo.fipe_atual_ou_venda.map(moeda),
                 "Preço mínimo": grupo.preco_minimo.map(moeda),
-                "Sobra se vender hoje": grupo.margem_projetada.map(moeda),
+                "Sobra no preço anunciado": grupo.margem_projetada.map(moeda),
                 "Custo por dia": (grupo.custo_dia_juros + grupo.custo_dia_oportunidade).map(
                     lambda v: formatar_moeda(v)
                 ),
@@ -138,32 +139,29 @@ for aba, (acao, (_, explicacao)) in zip(abas, ACOES.items(), strict=True):
         )
         if acao != "Baixar o preço":  # sem sugestão de redução: as colunas só repetiriam o preço
             tabela = tabela.drop(columns=["Preço sugerido", "Redução"])
-        # uma tabela por aba: chave própria; sem as 2 colunas de redução, ela é mais estreita
-        largura = 1100 if acao == "Baixar o preço" else 880
-        with area_larga(f"tabela_acao_{sem_simbolos(acao)}", largura):
-            st.dataframe(
-                tabela,
-                hide_index=True,
-                column_config={
-                    "Placa": st.column_config.TextColumn(width=80),
-                    "Carro": st.column_config.TextColumn(width=200),
-                    "Dias": st.column_config.NumberColumn(
-                        width=50, help="Dias no pátio, desde a entrada."
-                    ),
-                    "Preço mínimo": st.column_config.TextColumn(
-                        help="Abaixo deste preço a venda dá prejuízo: compra (ou repasse) + "
-                        "preparação + juros já pagos + comissão do vendedor."
-                    ),
-                    "Sobra se vender hoje": st.column_config.TextColumn(
-                        help="Preço anunciado − compra − preparação − juros já pagos − comissão. "
-                        "Sem desconto na negociação e sem retorno do banco."
-                    ),
-                    "Custo por dia": st.column_config.TextColumn(
-                        help="Juros do plano de estoque + rendimento que o dinheiro próprio deixou "
-                        "de ganhar, por dia."
-                    ),
-                },
-            )
+        st.dataframe(
+            tabela,
+            hide_index=True,
+            column_config={
+                "Placa": st.column_config.TextColumn(width=80),
+                "Carro": st.column_config.TextColumn(width=200),
+                "Dias": st.column_config.NumberColumn(
+                    width=50, help="Dias no pátio, desde a entrada."
+                ),
+                "Preço mínimo": st.column_config.TextColumn(
+                    help="Abaixo deste preço a venda dá prejuízo: compra (ou repasse) + "
+                    "preparação + juros já pagos + comissão do vendedor."
+                ),
+                "Sobra no preço anunciado": st.column_config.TextColumn(
+                    help="Preço anunciado − compra − preparação − juros já pagos − comissão. "
+                    "Sem desconto na negociação e sem retorno do banco."
+                ),
+                "Custo por dia": st.column_config.TextColumn(
+                    help="Juros do plano de estoque + rendimento que o dinheiro próprio deixou "
+                    "de ganhar, por dia."
+                ),
+            },
+        )
 if resumo.carros_com_reducao_sugerida:
     reducao = carros.reducao_sugerida.sum()
     st.caption(
@@ -215,7 +213,6 @@ mostrar(
             help=f"O que o dinheiro próprio renderia aplicado a {formatar_pct(taxa)} ao mês."
         ),
     },
-    largura=750,
 )
 
 # ---- Custo de cada dia ----
@@ -236,7 +233,8 @@ col2.metric(
 financiados = int(carros.no_plano.sum())
 st.markdown(
     f"- **Juros do plano de estoque:** o plano de estoque (*floor plan*) é a linha de crédito "
-    f"do banco para a loja manter carros no pátio. Hoje {formatar_numero(financiados)} dos "
+    f"do banco para a loja manter carros no pátio. Em {formatar_data(hoje)}, "
+    f"{formatar_numero(financiados)} dos "
     f"{formatar_numero(resumo.carros)} carros estão nele, e os juros saem do caixa todo dia. "
     "Eles entram na margem real de cada carro vendido.\n"
     f"- **Rendimento perdido (custo de oportunidade):** o dinheiro da própria loja parado nos "
@@ -249,9 +247,19 @@ st.markdown(
         f"; só os {formatar_numero(resumo.parados)} carros parados custam "
         f"{formatar_moeda(resumo.custo_dia_parados * 30, 0)} por mês."
         if resumo.parados
-        else ". Nenhum carro parado (mais de 90 dias) hoje."
+        else ". Nenhum carro parado (mais de 90 dias)."
     )
 )
+if resumo.parados:
+    st.markdown(
+        f"- **Perda estimada dos carros parados:** "
+        f"{formatar_moeda(resumo.perda_anual_parados, 0)} por ano = "
+        f"{formatar_moeda(resumo.prejuizo_parados, 0)} de prejuízo dos "
+        f"{formatar_numero(resumo.carros_decidir_destino)} que já dão prejuízo pelo preço "
+        f"anunciado (aba 'Decidir o destino') + {formatar_moeda(resumo.custo_dia_parados, 0)} "
+        "por dia de juros e rendimento perdido × 365 dias, se continuarem no pátio. É o número "
+        "do cartão 'Carros parados' da Visão geral."
+    )
 
 # ---- Preço anunciado x FIPE ----
 anunciados = carros[carros.anunciado].copy()
@@ -259,7 +267,7 @@ anunciados["pct_fipe"] = (anunciados.preco_sobre_fipe - 1) * 100
 secao(
     "Preço anunciado x FIPE",
     "Cada ponto é um carro anunciado. Horizontal: dias no pátio. Vertical: quanto o preço "
-    "anunciado está acima (ou abaixo) da FIPE de hoje.",
+    "anunciado está acima (ou abaixo) da FIPE atual.",
 )
 st.caption(
     "FIPE: tabela da Fundação Instituto de Pesquisas Econômicas com o preço médio de cada "
@@ -296,7 +304,7 @@ mostrar(
             "Carro": anunciados.descricao + " " + anunciados.ano_modelo.astype(str),
             "Dias": anunciados.idade,
             "Preço anunciado": anunciados.preco_atual.map(moeda),
-            "FIPE hoje": anunciados.fipe_atual_ou_venda.map(moeda),
+            "FIPE atual": anunciados.fipe_atual_ou_venda.map(moeda),
             "Acima da FIPE": (anunciados.preco_sobre_fipe - 1).map(formatar_pct),
         }
     ),
@@ -319,44 +327,43 @@ st.caption(
 # ---- Todos os carros ----
 secao("Todos os carros no pátio", "Do mais antigo para o mais novo.")
 inicio_hist = ref.data_inicio.date()
-with area_larga("tabela_estoque"):  # 13 colunas: a tabela usa a largura da tela
-    st.dataframe(
-        pd.DataFrame(
-            {
-                "Placa": carros.placa,
-                "Carro": carros.descricao + " " + carros.ano_modelo.astype(str),
-                "Situação": carros.acao,
-                "Origem": carros.origem,
-                "Entrada": [entrada(r, inicio_hist) for _, r in carros.iterrows()],
-                "Dias": carros.idade,
-                "Investido": carros.valor_investido.map(moeda),
-                "Preço anunciado": carros.preco_atual.map(moeda),
-                "FIPE hoje": carros.fipe_atual_ou_venda.map(moeda),
-                "Reduções": carros.qtd_reducoes,
-                "No plano": carros.no_plano.map({True: "Sim", False: "Não"}),
-                "Juros por dia": carros.custo_dia_juros.map(formatar_moeda),
-                "Rendimento perdido por dia": carros.custo_dia_oportunidade.map(formatar_moeda),
-            }
+st.dataframe(
+    pd.DataFrame(
+        {
+            "Placa": carros.placa,
+            "Carro": carros.descricao + " " + carros.ano_modelo.astype(str),
+            "Situação": carros.acao,
+            "Origem": carros.origem,
+            "Entrada": [entrada(r, inicio_hist) for _, r in carros.iterrows()],
+            "Dias": carros.idade,
+            "Investido": carros.valor_investido.map(moeda),
+            "Preço anunciado": carros.preco_atual.map(moeda),
+            "FIPE atual": carros.fipe_atual_ou_venda.map(moeda),
+            "Reduções": carros.qtd_reducoes,
+            "No plano": carros.no_plano.map({True: "Sim", False: "Não"}),
+            "Juros por dia": carros.custo_dia_juros.map(formatar_moeda),
+            "Rendimento perdido por dia": carros.custo_dia_oportunidade.map(formatar_moeda),
+        }
+    ),
+    hide_index=True,
+    column_config={
+        "Placa": st.column_config.TextColumn(width=80),
+        "Carro": st.column_config.TextColumn(width=200),
+        "Situação": st.column_config.TextColumn(
+            width=150,
+            help="Em preparação (sem anúncio), No prazo (até 60 dias) ou a ação sugerida para "
+            "os carros com mais de 60 dias.",
         ),
-        hide_index=True,
-        column_config={
-            "Placa": st.column_config.TextColumn(width=80),
-            "Carro": st.column_config.TextColumn(width=200),
-            "Situação": st.column_config.TextColumn(
-                width=150,
-                help="Em preparação (sem anúncio), No prazo (até 60 dias) ou a ação sugerida para "
-                "os carros com mais de 60 dias.",
-            ),
-            "Dias": st.column_config.NumberColumn(width=50),
-            "Investido": st.column_config.TextColumn(
-                help="Compra + preparação. Na consignação, só a preparação."
-            ),
-            "Reduções": st.column_config.NumberColumn(
-                width=70, help="Quantas vezes o preço do anúncio já foi reduzido."
-            ),
-            "No plano": st.column_config.TextColumn(
-                width=70, help="Financiado pelo banco no plano de estoque (floor plan)."
-            ),
-        },
-    )
+        "Dias": st.column_config.NumberColumn(width=50),
+        "Investido": st.column_config.TextColumn(
+            help="Compra + preparação. Na consignação, só a preparação."
+        ),
+        "Reduções": st.column_config.NumberColumn(
+            width=70, help="Quantas vezes o preço do anúncio já foi reduzido."
+        ),
+        "No plano": st.column_config.TextColumn(
+            width=70, help="Financiado pelo banco no plano de estoque (floor plan)."
+        ),
+    },
+)
 link_pagina("compra", "Quais modelos comprar para o estoque girar mais rápido")

@@ -164,7 +164,6 @@ mostrar(
             help="Mediana: metade dos carros da marca vendeu em até esse número de dias."
         ),
     },
-    largura=860,
 )
 
 # ---- Modelos ----
@@ -268,7 +267,6 @@ mostrar(
             help="Mediana: metade dos carros do modelo vendeu em até esse número de dias."
         ),
     },
-    largura=1000,
 )
 st.caption(
     f"Linhas pontilhadas: a margem da loja toda ({formatar_pct(pct_loja)} do valor de venda) e a "

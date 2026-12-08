@@ -26,11 +26,15 @@ PAGINAS: dict[str, tuple[str, str, str]] = {
     "seus_dados": ("paginas/seus_dados.py", "Seus dados", ":material/upload_file:"),
 }
 
+# texto do seletor vazio (o padrão do Streamlit é "Choose an option", em inglês)
+ESCOLHA = "Escolha uma opção"
+
 # tipo do achado -> (rótulo, ícone, cor do selo). Cor nunca vem sozinha: sempre com rótulo.
 # Mesmas cores do resto do painel: laranja = problema, azul = contexto.
 TIPOS_ACHADO = {
     "alerta": ("Atenção", ":material/warning:", "orange"),
     "oportunidade": ("Oportunidade", ":material/trending_up:", "green"),
+    "estimativa": ("Potencial estimado", ":material/insights:", "green"),
     "info": ("Contexto", ":material/info:", "blue"),
 }
 
@@ -87,29 +91,6 @@ def grade_de_cartoes(achados: list[Achado], com_link: bool = True) -> None:
                 cartao_achado(achado, com_link)
 
 
-LARGURA_MAXIMA = 1400  # px: área larga para tabelas com muitas colunas
-
-
-def area_larga(chave: str, largura_px: int = LARGURA_MAXIMA):
-    """Container que passa da coluna central (layout "centered"), com até `largura_px` px.
-
-    Para tabelas com muitas colunas: o resto da página continua centralizado. Use a largura
-    que a tabela precisa (assim ela não sobra vazia à direita). O Streamlit dá a cada
-    container com `key` a classe CSS `st-key-<chave>`; a margem negativa centraliza a área
-    (o % da margem é da largura de quem a contém). Dentro de um st.expander, o expander
-    deixa a área passar da borda. No celular, a área é a tela toda.
-    Uso: `with area_larga("tabela_estoque", 1100): st.dataframe(...)`.
-    """
-    largura = f"min({largura_px}px, calc(100vw - 2rem))"
-    st.html(
-        f"<style>.st-key-{chave} {{ width: {largura}; max-width: none; "
-        f"margin-left: calc((100% - {largura}) / 2); }}"
-        f" details:has(.st-key-{chave}), [data-testid='stExpanderDetails']:has(.st-key-{chave})"
-        " { overflow: visible; }</style>"
-    )
-    return st.container(key=chave)
-
-
 def guardar_rotulo() -> None:
     """Callback do seletor: guarda a opção escolhida, que vale para todas as páginas."""
     st.session_state["periodo_rotulo"] = st.session_state["seletor_periodo"]
@@ -144,9 +125,11 @@ def seletor_periodo() -> None:
         "Período de análise",
         rotulos,
         key="seletor_periodo",
+        placeholder=ESCOLHA,
         on_change=guardar_rotulo,
         help="Vale para vendas, margem, compra, funil e financiamento em todas as páginas. "
-        "Estoque, carros parados e tarefas da semana mostram sempre a situação de hoje.",
+        "Estoque, carros parados e tarefas da semana mostram sempre a situação na data mais "
+        "recente dos dados.",
     )
     rotulo = estado["periodo_rotulo"]
     if rotulo == PERSONALIZADO:
@@ -173,6 +156,6 @@ def seletor_periodo() -> None:
     estado[CHAVE_PERIODO] = None if rotulo == PADRAO else (inicio, fim)
     st.caption(
         f"Período: {formatar_data(inicio)} a {formatar_data(fim)} "
-        f"({descrever(inicio, fim, inicio_hist, hoje)}). Estoque e tarefas: situação de hoje, "
-        f"{formatar_data(hoje)}."
+        f"({descrever(inicio, fim, inicio_hist, hoje)}). Estoque e tarefas: situação em "
+        f"{formatar_data(hoje)} (dados até essa data)."
     )

@@ -109,5 +109,11 @@ SELECT
     sum(custo_dia_total) FILTER (WHERE parado) AS custo_dia_parados,
     count(*) FILTER (WHERE acao = 'Baixar o preço') AS carros_com_reducao_sugerida,
     count(*) FILTER (WHERE acao = 'Decidir o destino') AS carros_decidir_destino,
-    median(idade) AS idade_mediana
+    median(idade) AS idade_mediana,
+    coalesce(sum(custo_dia_juros) FILTER (WHERE parado), 0) AS custo_dia_juros_parados,
+    -- perda estimada por ano dos carros parados (o número do cartão na Visão geral):
+    -- prejuízo dos que já dão prejuízo pelo preço anunciado + custo do dia × 365
+    coalesce(-sum(margem_projetada) FILTER (WHERE acao = 'Decidir o destino'), 0)
+        AS prejuizo_parados,
+    prejuizo_parados + coalesce(custo_dia_parados, 0) * 365 AS perda_anual_parados
 FROM analise.estoque_atual;

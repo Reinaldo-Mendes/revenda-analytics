@@ -13,10 +13,14 @@ SELECT
     p.nome AS portal,
     v.nome AS vendedor,
     date_diff('minute', l.data_hora_lead, l.data_hora_primeira_resposta) AS minutos_resposta,
+    -- a definição única de lead lento: respondido depois de 1 hora OU nunca respondido.
+    -- Visão geral, Funil e a estimativa de R$ por ano usam esta coluna (corte: analise.parametros)
+    coalesce(minutos_resposta <= pa.minutos_resposta_rapida, false) AS resposta_rapida,
+    NOT resposta_rapida AS resposta_lenta,
     CASE
         WHEN l.data_hora_primeira_resposta IS NULL THEN 'Sem resposta'
         WHEN minutos_resposta <= 15 THEN 'Até 15 min'
-        WHEN minutos_resposta <= 60 THEN '15 min a 1 h'
+        WHEN resposta_rapida THEN '15 min a 1 h'
         WHEN minutos_resposta <= 240 THEN '1 a 4 h'
         WHEN minutos_resposta <= 1440 THEN '4 a 24 h'
         ELSE 'Mais de 24 h'
@@ -24,13 +28,14 @@ SELECT
     CASE
         WHEN l.data_hora_primeira_resposta IS NULL THEN 6
         WHEN minutos_resposta <= 15 THEN 1
-        WHEN minutos_resposta <= 60 THEN 2
+        WHEN resposta_rapida THEN 2
         WHEN minutos_resposta <= 240 THEN 3
         WHEN minutos_resposta <= 1440 THEN 4
         ELSE 5
     END AS ordem_faixa_resposta
 FROM limpo.leads AS l
 CROSS JOIN analise.periodo AS pe
+CROSS JOIN analise.parametros AS pa
 LEFT JOIN (SELECT id_lead, data_venda FROM limpo.vendas) AS vd USING (id_lead)
 LEFT JOIN limpo.portais AS p USING (id_portal)
 LEFT JOIN limpo.vendedores AS v USING (id_vendedor)
@@ -123,3 +128,42 @@ SELECT
 FROM analise.leads
 GROUP BY id_vendedor, vendedor, faixa_resposta, ordem_faixa_resposta
 ORDER BY id_vendedor, ordem_faixa_resposta;
+
+-- Conversão dos leads rápidos x lentos (lento = depois de 1 hora ou sem resposta), com o detalhe
+-- de cada parte do lento. Uma linha. Usada pelo cartão da Visão geral e pela página Funil.
+CREATE OR REPLACE VIEW analise.conversao_por_resposta AS
+SELECT
+    count(*) AS leads,
+    count(*) FILTER (WHERE resposta_rapida) AS leads_rapidos,
+    count(*) FILTER (WHERE resposta_lenta) AS leads_lentos,
+    count(*) FILTER (WHERE resposta_lenta AND etapa_num >= 4) AS vendas_lentos,
+    avg((etapa_num >= 4)::INT) FILTER (WHERE resposta_rapida) AS conversao_rapidos,
+    avg((etapa_num >= 4)::INT) FILTER (WHERE resposta_lenta) AS conversao_lentos,
+    -- as duas partes do lento
+    count(*) FILTER (WHERE resposta_lenta AND minutos_resposta IS NOT NULL) AS leads_respondidos_tarde,
+    avg((etapa_num >= 4)::INT) FILTER (WHERE resposta_lenta AND minutos_resposta IS NOT NULL)
+        AS conversao_respondidos_tarde,
+    count(*) FILTER (WHERE minutos_resposta IS NULL) AS leads_sem_resposta,
+    avg((etapa_num >= 4)::INT) FILTER (WHERE minutos_resposta IS NULL) AS conversao_sem_resposta
+FROM analise.leads;
+
+-- A mesma comparação dentro de cada portal: o lead de um portal pode converter mais que o de
+-- outro por motivos que não têm a ver com a resposta. Comparando rápido x lento só dentro do
+-- mesmo portal, a diferença de público entre portais sai da conta. A estimativa do cartão
+-- "Resposta lenta aos leads" soma, portal a portal, leads lentos × diferença de conversão
+-- (média da diferença ponderada pelos leads lentos de cada portal).
+CREATE OR REPLACE VIEW analise.conversao_resposta_por_portal AS
+SELECT
+    portal,
+    count(*) AS leads,
+    count(*) FILTER (WHERE resposta_rapida) AS leads_rapidos,
+    count(*) FILTER (WHERE resposta_lenta) AS leads_lentos,
+    avg((etapa_num >= 4)::INT) FILTER (WHERE resposta_rapida) AS conversao_rapidos,
+    avg((etapa_num >= 4)::INT) FILTER (WHERE resposta_lenta) AS conversao_lentos,
+    -- vendas que os lentos teriam feito com a conversão dos rápidos do mesmo portal
+    coalesce(
+        count(*) FILTER (WHERE resposta_lenta) * (conversao_rapidos - conversao_lentos), 0
+    ) AS vendas_de_diferenca
+FROM analise.leads
+GROUP BY portal
+ORDER BY portal;

@@ -14,7 +14,6 @@ from formatacao import formatar_moeda, formatar_moeda_curta, formatar_numero, fo
 from graficos import SERIES, barras_horizontais, mostrar
 
 AZUL, LARANJA = SERIES[0], SERIES[1]
-RESPOSTA_RAPIDA = 60  # minutos: até 1 hora é resposta rápida (mesmo corte do achado da Visão geral)
 PORTAL_CARO = 2  # custo por venda acima de 2x a mediana dos portais: laranja
 POUCOS_LEADS = 100  # faixa com menos leads que isso: conversão pouco confiável
 
@@ -192,7 +191,6 @@ mostrar(
             "e juros). O investimento no portal não está descontado dela."
         ),
     },
-    largura=810,
 )
 retorno = portais.assign(retorno=portais.margem_real.fillna(0) / portais.investimento)
 melhor = retorno.loc[retorno.retorno.idxmax()]
@@ -206,6 +204,8 @@ st.caption(
 
 # ---- Vendedores ----
 vendedores = consultar("SELECT * FROM analise.funil_vendedores ORDER BY conversao_lead_venda DESC")
+# o corte de "lead lento" (1 hora) vem de analise.parametros, o mesmo do cartão da Visão geral
+resposta_rapida = consultar("SELECT minutos_resposta_rapida FROM analise.parametros").iloc[0, 0]
 secao(
     "Conversão por vendedor",
     "Leads de cada vendedor que viraram venda. Laranja: primeira resposta em mais de 1 hora "
@@ -221,7 +221,7 @@ fig = barras_horizontais(
         f"{minutos(v.mediana_minutos_resposta)}"
         for v in vendedores.itertuples()
     ],
-    cores=[LARANJA if v > RESPOSTA_RAPIDA else AZUL for v in vendedores.mediana_minutos_resposta],
+    cores=[LARANJA if v > resposta_rapida else AZUL for v in vendedores.mediana_minutos_resposta],
 )
 mostrar(
     fig,
@@ -251,7 +251,6 @@ mostrar(
         ),
         "Sem resposta": st.column_config.TextColumn(help="% dos leads nunca respondidos."),
     },
-    largura=910,
 )
 equilibrado = vendedores.leads.max() <= 1.2 * vendedores.leads.min()
 st.caption(
@@ -325,16 +324,40 @@ mostrar(
         }
     ),
 )
-rapidos = faixas[faixas.ordem_faixa_resposta <= 2]
-lentos = faixas[faixas.ordem_faixa_resposta.between(3, 5)]
-conv_rapidos = (rapidos.leads * rapidos.conversao).sum() / rapidos.leads.sum()
-conv_lentos = (lentos.leads * lentos.conversao).sum() / lentos.leads.sum()
+# mesma definição e mesmos números do cartão "Resposta lenta aos leads" da Visão geral
+c = consultar("SELECT * FROM analise.conversao_por_resposta").iloc[0]
+
+
+def conversao(valor: float) -> str:
+    """Conversão em texto, com '—' quando o grupo não tem leads."""
+    return "—" if pd.isna(valor) else formatar_pct(valor)
+
+
 st.caption(
-    f"Respondidos em até 1 hora: {formatar_pct(conv_rapidos)} viraram venda. Respondidos depois "
-    f"de 1 hora: {formatar_pct(conv_lentos)}."
+    f"Respondidos em até 1 hora: {conversao(c.conversao_rapidos)} viraram venda. Depois de 1 "
+    f"hora ou sem resposta: {conversao(c.conversao_lentos)}. Separando esse segundo grupo: "
+    f"{conversao(c.conversao_respondidos_tarde)} dos respondidos depois de 1 hora "
+    f"({formatar_numero(c.leads_respondidos_tarde)} leads) e "
+    f"{conversao(c.conversao_sem_resposta)} dos sem resposta "
+    f"({formatar_numero(c.leads_sem_resposta)} leads)."
     + (
         f" Faixas com menos de {POUCOS_LEADS} leads (marcadas como poucos) variam muito por acaso."
         if (faixas.leads < POUCOS_LEADS).any()
+        else ""
+    )
+)
+por_portal = consultar("SELECT * FROM analise.conversao_resposta_por_portal")
+portais_validos = por_portal.dropna(subset=["conversao_rapidos", "conversao_lentos"])
+em_todos = not portais_validos.empty and bool(
+    (portais_validos.conversao_rapidos > portais_validos.conversao_lentos).all()
+)
+st.caption(
+    "Isso mostra uma associação, não prova que a demora causa a perda: outras diferenças "
+    "entre os leads (portal, modelo, horário) também podem explicar parte da diferença."
+    + (
+        " Comparando só leads do mesmo portal, a resposta em até 1 hora continua convertendo "
+        "mais em todos os portais."
+        if em_todos
         else ""
     )
 )

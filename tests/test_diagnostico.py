@@ -11,7 +11,9 @@ import pytest
 
 import diagnostico as d
 from conftest import valor
-from formatacao import formatar_mes, formatar_moeda_curta, formatar_pct
+from formatacao import formatar_data, formatar_mes, formatar_moeda_curta, formatar_pct
+
+NBSP = "\u00a0"  # espaço que não quebra (diagnostico.junto)
 
 
 @pytest.fixture(scope="module")
@@ -59,17 +61,32 @@ def test_achados_apontam_para_paginas_do_menu(achados):
 def test_carros_parados_iguais_ao_estoque(con, achados):
     """Mesmo conceito, mesmo número: o cartão usa o resumo da página Estoque."""
     a = por_tema(achados, "Carros parados")
-    parados = valor(con, "SELECT parados FROM analise.resumo_estoque")
-    investido = valor(con, "SELECT valor_investido_parados FROM analise.resumo_estoque")
-    assert a.valor == formatar_moeda_curta(investido)
-    assert a.texto.startswith(f"investidos em {parados} carros com mais de 90 dias")
+    r = con.execute(
+        "SELECT parados, valor_investido_parados, prejuizo_parados, custo_dia_parados, "
+        "perda_anual_parados, carros_decidir_destino FROM analise.resumo_estoque"
+    ).fetchone()
+    parados, investido, prejuizo, custo_dia, perda, com_prejuizo = r
+    # perda anual = prejuízo dos que já dão prejuízo + custo do dia × 365
+    assert float(perda) == pytest.approx(float(prejuizo) + float(custo_dia) * 365)
+    prejuizo_carros = valor(
+        con,
+        "SELECT -sum(margem_projetada) FROM analise.estoque_atual "
+        "WHERE parado AND margem_projetada < 0",
+    )
+    assert float(prejuizo) == pytest.approx(float(prejuizo_carros))
+    assert a.valor == formatar_moeda_curta(perda) and a.impacto == pytest.approx(float(perda))
+    assert (
+        f"São {formatar_moeda_curta(investido)} investidos em {parados} carros"
+        in a.texto.replace(NBSP, " ")
+    )
+    assert f"dos {com_prejuizo} carros que já dão prejuízo" in a.texto
 
 
 def test_preparacao_sem_carro_igual_ao_resultado_do_periodo(con, achados):
     a = por_tema(achados, "Preparação sem carro")
-    assert a.valor == formatar_moeda_curta(
-        valor(con, "SELECT preparacao_sem_carro FROM analise.resultado_periodo")
-    )
+    total = valor(con, "SELECT preparacao_sem_carro FROM analise.resultado_periodo")
+    anos = d.periodo(con).anos
+    assert a.valor == formatar_moeda_curta(float(total) / anos)
     qtd = valor(con, "SELECT lancamentos_sem_carro FROM analise.resultado_periodo")
     assert f"em {qtd} lançamentos" in a.texto
 
@@ -77,10 +94,25 @@ def test_preparacao_sem_carro_igual_ao_resultado_do_periodo(con, achados):
 def test_portal_caro_igual_ao_funil(con, achados):
     a = por_tema(achados, "Portal caro")
     portal = a.tema.split(": ")[1]
-    custo = valor(
-        con, f"SELECT custo_por_venda FROM analise.funil_portais WHERE portal = '{portal}'"
-    )
-    assert a.valor == f"R$ {custo:,.0f} por venda".replace(",", ".")
+    custo, investimento, vendas = con.execute(
+        "SELECT custo_por_venda, investimento, vendas FROM analise.funil_portais "
+        f"WHERE portal = '{portal}'"
+    ).fetchone()
+    assert f"R$ {custo:,.0f}".replace(",", ".") in a.texto.replace(NBSP, " ")
+    outros = con.execute(
+        "SELECT sum(investimento) / sum(vendas) FROM analise.funil_portais "
+        f"WHERE investimento > 0 AND portal <> '{portal}'"
+    ).fetchone()[0]
+    economia = (float(investimento) - vendas * float(outros)) / d.periodo(con).anos
+    assert a.valor == formatar_moeda_curta(economia)
+
+
+def test_cartoes_de_impacto_mostram_o_valor_por_ano(achados):
+    """Todo cartão com impacto mostra o impacto anual que o ordena, em R$."""
+    for a in achados:
+        if a.tipo != "info":
+            assert a.valor == formatar_moeda_curta(a.impacto), a.tema
+            assert a.texto.startswith("por ano"), a.tema
 
 
 def test_financiadas_igual_ao_resumo_de_financiamento(con, achados):
@@ -136,7 +168,7 @@ def test_textos_do_resumo(con, achados):
         "**Vendas",
         "**Como vendem",
         "**O que vende",
-        "**Estoque hoje",
+        f"**Estoque em {formatar_data(d.periodo(con).referencia)}",
         "**Onde agir primeiro",
     ]
     assert "dos carros vendidos" in textos[1]  # percentual com a base
@@ -190,3 +222,33 @@ def test_o_que_mais_vende_igual_a_pagina_marcas_e_modelos(con, achados):
     assert f"foi o {melhor} (" in a.texto
     modelos = valor(con, "SELECT count(*) FROM analise.vendas_por_modelo")
     assert f" dos {modelos} modelos;" in a.texto
+
+
+def test_cartoes_de_modelos_seguem_a_classificacao_da_compra(con, achados):
+    """'Melhor compra' = a barra Comprar mais alta; 'Não compensam' = os modelos Evitar."""
+    melhor = valor(
+        con,
+        "SELECT descricao FROM analise.compra_por_modelo WHERE recomendacao = 'Comprar' "
+        "ORDER BY lucro_por_dia DESC LIMIT 1",
+    )
+    assert por_tema(achados, "Melhor compra").valor == melhor
+    evitar = con.execute(
+        "SELECT descricao FROM analise.compra_por_modelo WHERE recomendacao = 'Evitar'"
+    ).fetchall()
+    texto = por_tema(achados, "Modelos que não compensam").texto
+    assert all(nome in texto for (nome,) in evitar)
+
+
+def test_resposta_lenta_compara_dentro_de_cada_portal(con, achados):
+    """Potencial = metade de Σ (leads lentos × diferença de conversão) de cada portal."""
+    a = por_tema(achados, "Resposta lenta aos leads")
+    assert a.tipo == "estimativa"
+    portais = con.execute("SELECT * FROM analise.conversao_resposta_por_portal").fetchdf()
+    soma = (portais.leads_lentos * (portais.conversao_rapidos - portais.conversao_lentos)).sum()
+    margem = valor(
+        con, "SELECT avg(margem_real) FROM analise.margem_carros WHERE id_lead IS NOT NULL"
+    )
+    esperado = 0.5 * soma / d.periodo(con).anos * float(margem)
+    assert a.impacto == pytest.approx(esperado)
+    assert "se metade da diferença de conversão vier da demora na resposta" in a.texto
+    assert por_tema(achados, "Modelos que não compensam").tipo == "estimativa"

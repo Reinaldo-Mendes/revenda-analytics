@@ -21,6 +21,7 @@ import duckdb
 
 import periodo as per
 from formatacao import (
+    formatar_data,
     formatar_moeda,
     formatar_moeda_curta,
     formatar_numero,
@@ -47,8 +48,9 @@ def consultar_linhas(con: duckdb.DuckDBPyConnection, sql: str) -> list[dict]:
 class Achado:
     """Um achado do diagnóstico, pronto para virar cartão (parecido com um `record` do Java).
 
-    tipo: 'alerta' (dinheiro perdido ou parado), 'oportunidade' (dinheiro a ganhar) ou
-    'info' (contexto). impacto: valor em R$ por ano, usado só para ordenar.
+    tipo: 'alerta' (dinheiro perdido ou parado), 'oportunidade' (dinheiro a ganhar),
+    'estimativa' (potencial estimado a partir de uma hipótese, dita no texto) ou 'info'
+    (contexto). impacto: valor em R$ por ano, usado só para ordenar.
     """
 
     tema: str
@@ -114,6 +116,11 @@ class Periodo:
         return per.descrever(self.inicio, self.fim, self.inicio_historico, self.referencia)
 
 
+def em_um_ano(p: Periodo) -> str:
+    """' (estimativa)' quando o período não tem um ano: o valor por ano foi proporcionalizado."""
+    return "" if abs(p.anos - 1) < 0.01 else " (estimativa)"
+
+
 def periodo(con: duckdb.DuckDBPyConnection) -> Periodo:
     """O período escolhido, lido de `analise.periodo` (o mesmo que as views usam)."""
     r = consultar_linha(
@@ -167,6 +174,7 @@ def resumo_geral(con: duckdb.DuckDBPyConnection) -> dict:
     if a_inicio < p.inicio_historico:  # o período anterior não cabe inteiro no histórico
         vendas["vendas_anterior"] = None
     vendas["texto_periodo"] = p.texto
+    vendas["data_referencia"] = p.referencia
     vendas["texto_anterior"] = per.descrever_anterior(p.inicio, p.fim)
     estoque = consultar_linha(
         con,
@@ -263,7 +271,8 @@ def textos_resumo(geral: dict, achados: list[Achado], qtd_achados: int = 3) -> l
         ]
     no_plano = geral["parados_no_plano"]
     textos.append(
-        f"**Estoque hoje:** {contar(geral['carros'], 'carro', 'carros')}, "
+        f"**Estoque em {formatar_data(geral['data_referencia'])}:** "
+        f"{contar(geral['carros'], 'carro', 'carros')}, "
         f"{junto(formatar_moeda_curta(geral['valor_investido']))} investidos. Metade está no "
         f"pátio há até {contar(round(geral['idade_mediana']), 'dia', 'dias')}; "
         f"{contar(geral['parados'], 'está parado', 'estão parados')} há mais de 90 dias"
@@ -338,101 +347,129 @@ def tarefas_da_semana(con: duckdb.DuckDBPyConnection) -> list[Tarefa]:
 
 
 def achado_estoque_parado(con: duckdb.DuckDBPyConnection) -> Achado | None:
-    """Carros com mais de 90 dias: dinheiro parado, juros e os que já dão prejuízo."""
+    """Carros com mais de 90 dias: perda estimada por ano (prejuízo + custo de cada dia).
+
+    Perda = prejuízo dos que já dão prejuízo pelo preço anunciado + (juros do plano de estoque
+    + rendimento perdido) por dia × 365. Mesmo número da página Estoque (resumo_estoque).
+    """
     e = consultar_linha(
         con,
         """
-        SELECT
-            r.parados,
-            r.parados_no_plano,
-            r.valor_investido_parados::DOUBLE AS valor,
-            (SELECT sum(custo_dia_juros) FROM analise.estoque_atual WHERE parado) AS juros_dia,
-            r.carros_decidir_destino AS com_prejuizo
-        FROM analise.resumo_estoque AS r
+        SELECT parados, parados_no_plano,
+            valor_investido_parados::DOUBLE AS investido,
+            custo_dia_juros_parados::DOUBLE AS juros_dia,
+            custo_dia_parados::DOUBLE AS custo_dia,
+            carros_decidir_destino AS com_prejuizo,
+            prejuizo_parados::DOUBLE AS prejuizo,
+            perda_anual_parados::DOUBLE AS perda
+        FROM analise.resumo_estoque
         """,
     )
     if not e["parados"]:
         return None
-    texto = f"investidos em {contar(e['parados'], 'carro', 'carros')} com mais de 90 dias no pátio"
+    texto = "por ano de perda estimada"
+    if e["com_prejuizo"]:
+        quem = (
+            "do carro que já dá"
+            if e["com_prejuizo"] == 1
+            else f"dos {formatar_numero(e['com_prejuizo'])} carros que já dão"
+        )
+        texto += (
+            f": {junto(formatar_moeda_curta(e['prejuizo']))} {quem} prejuízo pelo preço "
+            "anunciado, mais"
+        )
+    else:
+        texto += ":"
+    texto += (
+        f" {junto(formatar_moeda(e['custo_dia'], 0))} por dia de juros e rendimento perdido, "
+        f"se continuarem no pátio. São {junto(formatar_moeda_curta(e['investido']))} investidos "
+        f"em {contar(e['parados'], 'carro', 'carros')} com mais de 90 dias"
+    )
     if e["parados_no_plano"]:
         texto += (
             f" ({formatar_numero(e['parados_no_plano'])} no plano de estoque, pagando "
             f"{junto(formatar_moeda(e['juros_dia']))} de juros por dia)"
         )
-    texto += "."
-    if e["com_prejuizo"]:
-        texto += (
-            f" {contar(e['com_prejuizo'], 'já dá', 'já dão')} prejuízo se "
-            f"{'for vendido' if e['com_prejuizo'] == 1 else 'forem vendidos'} pelo preço "
-            "anunciado: quanto antes sair, menor a perda."
-        )
+    texto += ". Quanto antes saírem, menor a perda."
     return Achado(
-        "Carros parados", formatar_moeda_curta(e["valor"]), texto, "alerta", "estoque", e["valor"]
+        "Carros parados",
+        formatar_moeda_curta(e["perda"]),
+        texto,
+        "alerta",
+        "estoque",
+        e["perda"],
     )
 
 
 def achado_resposta_lenta(con: duckdb.DuckDBPyConnection, fracao: float = 0.5) -> Achado | None:
-    """Leads respondidos depois de 1 hora (ou nunca) viram menos venda: estimativa da perda.
+    """Leads respondidos depois de 1 hora (ou nunca) viram menos venda: potencial estimado.
 
-    Hipótese conservadora: só uma `fracao` (metade) da diferença de conversão é recuperável.
-    Parte dela vem de outra coisa (lead menos interessado, estoque que acabou), e a loja não
-    venderia um terço a mais com o mesmo pátio.
+    É uma correlação, não prova de causa: lead respondido tarde pode ser também um lead menos
+    interessado, de outro horário ou de outro modelo. Por isso:
+    - a diferença de conversão é medida dentro de cada portal (o público de cada portal é
+      diferente) e somada: leads lentos do portal × (conversão rápida − lenta do portal);
+    - só uma `fracao` (metade) dessa diferença é atribuída à demora, e o texto diz isso.
     """
     p = periodo(con)
     r = consultar_linha(
         con,
         """
-        WITH l AS (
-            SELECT vendedor, etapa_num >= 4 AS vendeu, coalesce(minutos_resposta <= 60, false)
-                AS rapido
-            FROM analise.leads
-        ),
-        por_vendedor AS (
-            SELECT vendedor, avg((NOT rapido)::INT) AS pct_lentos
-            FROM l GROUP BY vendedor ORDER BY pct_lentos DESC LIMIT 1
+        WITH por_vendedor AS (  -- lead lento: a mesma coluna de analise.leads
+            SELECT vendedor, avg(resposta_lenta::INT) AS pct_lentos
+            FROM analise.leads GROUP BY vendedor ORDER BY pct_lentos DESC LIMIT 1
         )
         SELECT
-            count(*) AS leads,
-            count(*) FILTER (WHERE NOT rapido) AS lentos,
-            avg(vendeu::INT) FILTER (WHERE rapido) AS conv_rapidos,
-            avg(vendeu::INT) FILTER (WHERE NOT rapido) AS conv_lentos,
-            count(*) FILTER (WHERE NOT rapido AND vendeu) AS vendas_lentos,
+            c.leads,
+            c.leads_lentos AS lentos,
+            c.conversao_rapidos AS conv_rapidos,
+            c.conversao_lentos AS conv_lentos,
+            (SELECT sum(vendas_de_diferenca) FROM analise.conversao_resposta_por_portal)
+                AS diferenca_por_portal,
             (SELECT avg(margem_real)::DOUBLE FROM analise.margem_carros
              WHERE id_lead IS NOT NULL) AS margem_media,
             (SELECT vendedor FROM por_vendedor) AS pior_vendedor,
             (SELECT pct_lentos FROM por_vendedor) AS pct_pior_vendedor
-        FROM l
+        FROM analise.conversao_por_resposta AS c
         """,
     )
     if not r["lentos"] or r["conv_rapidos"] is None or r["conv_lentos"] >= r["conv_rapidos"]:
         return None
-    vendas_a_mais = fracao * (r["lentos"] * r["conv_rapidos"] - r["vendas_lentos"]) / p.anos
+    diferenca = float(r["diferenca_por_portal"] or 0)
+    if diferenca <= 0:  # dentro dos portais, a resposta rápida não converte mais
+        return None
+    vendas_a_mais = fracao * diferenca / p.anos
     impacto = vendas_a_mais * r["margem_media"]
     return Achado(
         "Resposta lenta aos leads",
         formatar_moeda_curta(impacto),
-        f"por ano de margem real (estimativa). {formatar_pct(r['lentos'] / r['leads'], 0)} dos "
-        f"leads {p.texto} foram respondidos depois de 1 hora ou ficaram sem resposta. Viraram "
-        f"venda em {formatar_pct(r['conv_lentos'])} dos casos, contra "
-        f"{formatar_pct(r['conv_rapidos'])} dos respondidos em até 1 hora. Recuperando só "
-        f"{formatar_pct(fracao, 0)} dessa diferença, seriam cerca de "
+        f"por ano de margem real. {formatar_pct(r['lentos'] / r['leads'], 0)} dos leads "
+        f"{p.texto} foram respondidos depois de 1 hora ou ficaram sem resposta. Viraram venda "
+        f"em {formatar_pct(r['conv_lentos'])} dos casos, contra "
+        f"{formatar_pct(r['conv_rapidos'])} dos respondidos em até 1 hora. Comparando só "
+        "leads do mesmo portal: se "
+        f"{'metade' if fracao == 0.5 else formatar_pct(fracao, 0)} da diferença de conversão "
+        "vier da demora na resposta, seriam cerca de "
         f"{contar(round(vendas_a_mais), 'venda', 'vendas')} a mais por ano. "
         f"{r['pior_vendedor']} deixa {formatar_pct(r['pct_pior_vendedor'], 0)} dos seus "
         "leads passarem de 1 hora sem resposta.",
-        "oportunidade",
+        "estimativa",
         "funil_portais",
         impacto,
     )
 
 
 def achado_modelos_a_evitar(con: duckdb.DuckDBPyConnection) -> Achado | None:
-    """Modelos marcados como 'Evitar' na página Compra: quanto de margem deixam de dar."""
+    """Modelos marcados como 'Evitar' na página Compra: quanto de margem deixam de dar.
+
+    A classificação é a da página (lucro por dia relativo ao da loja); o impacto em R$ é a
+    margem que faltou para chegarem à margem % da loja toda.
+    """
     p = periodo(con)
     modelos = consultar_linhas(
         con,
         """
         SELECT c.descricao, c.dias_mediana, c.pct_margem_real, c.em_estoque,
-            m.faturamento::DOUBLE AS faturamento
+            c.lucro_por_dia, m.faturamento::DOUBLE AS faturamento
         FROM analise.compra_por_modelo AS c
         JOIN analise.margem_por_modelo AS m USING (descricao)
         WHERE c.recomendacao = 'Evitar'
@@ -444,7 +481,8 @@ def achado_modelos_a_evitar(con: duckdb.DuckDBPyConnection) -> Achado | None:
     loja = consultar_linha(
         con,
         """
-        SELECT sum(margem_real) / sum(valor_venda) AS pct, median(dias_em_estoque) AS dias
+        SELECT sum(margem_real) / sum(valor_venda) AS pct, median(dias_em_estoque) AS dias,
+            (SELECT lucro_por_dia_loja FROM analise.referencia_compra) AS lucro_por_dia
         FROM analise.margem_carros
         """,
     )
@@ -456,18 +494,25 @@ def achado_modelos_a_evitar(con: duckdb.DuckDBPyConnection) -> Achado | None:
     nomes = juntar([m["descricao"] for m in modelos])
     dias = juntar([formatar_numero(m["dias_mediana"]) for m in modelos])
     pcts = juntar([formatar_pct(m["pct_margem_real"]) for m in modelos])
+    por_dia = juntar([junto(formatar_moeda(m["lucro_por_dia"], 0)) for m in modelos])
     texto = (
-        f"por ano a menos de margem real. {nomes} levaram, em mediana, {dias} dias para vender "
-        f"e deixaram {pcts} do valor de venda, contra {formatar_pct(pct_loja)} e "
-        f"{formatar_numero(loja['dias'])} dias na loja toda (dias em mediana, {p.texto})."
+        f"por ano de margem real se o dinheiro dessas vendas tivesse a margem média da loja "
+        f"({formatar_pct(pct_loja)} do valor de venda), por exemplo comprando modelos que "
+        f"giram melhor no lugar deles. {nomes} deixaram {por_dia} por dia no pátio, contra "
+        f"{junto(formatar_moeda(loja['lucro_por_dia'], 0))} na loja toda: levaram, em mediana, "
+        f"{dias} dias para vender e deixaram {pcts} do valor de venda ({p.texto}; a loja toda: "
+        f"{formatar_numero(loja['dias'])} dias em mediana)."
     )
     if em_estoque:
-        texto += f" Hoje há {contar(em_estoque, 'carro', 'carros')} desses modelos no pátio."
+        texto += (
+            f" Em {formatar_data(p.referencia)} havia "
+            f"{contar(em_estoque, 'carro', 'carros')} desses modelos no pátio."
+        )
     return Achado(
         "Modelos que não compensam",
         formatar_moeda_curta(impacto),
         texto,
-        "oportunidade",
+        "estimativa",
         "compra",
         impacto,
     )
@@ -485,15 +530,18 @@ def achado_preparacao_sem_carro(con: duckdb.DuckDBPyConnection) -> Achado | None
     )
     if not r["qtd"]:
         return None
+    impacto = r["valor"] / p.anos
     return Achado(
         "Preparação sem carro",
-        formatar_moeda_curta(r["valor"]),
-        f"em {contar(r['qtd'], 'lançamento', 'lançamentos')} de preparação {p.texto} com placa "
-        "em branco ou errada. Esse custo não entra na margem de nenhum carro: a margem dos "
-        "carros parece maior que o resultado da loja. Conferir com os fornecedores.",
+        formatar_moeda_curta(impacto),
+        f"por ano{em_um_ano(p)} de preparação lançada com placa em branco ou errada: "
+        f"{junto(formatar_moeda_curta(r['valor']))} em "
+        f"{contar(r['qtd'], 'lançamento', 'lançamentos')} {p.texto}. Esse custo não entra na "
+        "margem de nenhum carro: a margem dos carros parece maior que o resultado da loja. "
+        "Conferir com os fornecedores.",
         "alerta",
         "vendas_margem",
-        r["valor"] / p.anos,
+        impacto,
     )
 
 
@@ -513,10 +561,12 @@ def achado_credito_aprovado(con: duckdb.DuckDBPyConnection) -> Achado | None:
     )
     if not r["a_vista"]:
         return None
+    impacto = r["retorno_a_vista"] / p.anos
     texto = (
-        "de retorno do banco ficaram na mesa: "
-        f"{contar(r['a_vista'], 'cliente tinha', 'clientes tinham')} financiamento aprovado e "
-        f"pagaram à vista ({p.texto})."
+        f"por ano{em_um_ano(p)} de retorno do banco ficaram na mesa: "
+        f"{junto(formatar_moeda_curta(r['retorno_a_vista']))} {p.texto}, de "
+        f"{contar(r['a_vista'], 'cliente que tinha', 'clientes que tinham')} financiamento "
+        "aprovado e pagaram à vista."
     )
     if r["nao_compraram"]:
         texto += (
@@ -525,11 +575,11 @@ def achado_credito_aprovado(con: duckdb.DuckDBPyConnection) -> Achado | None:
         )
     return Achado(
         "Crédito aprovado não usado",
-        formatar_moeda_curta(r["retorno_a_vista"]),
+        formatar_moeda_curta(impacto),
         texto,
         "oportunidade",
         "financiamento",
-        r["retorno_a_vista"] / p.anos,
+        impacto,
     )
 
 
@@ -559,20 +609,21 @@ def achado_portal_caro(con: duckdb.DuckDBPyConnection, vezes: float = 2.0) -> Ac
     custo_outros = sum(x["investimento"] for x in outros) / vendas_outros
     if custo_por_venda(pior) < vezes * custo_outros:
         return None
+    # economia por ano se as vendas do portal custassem o mesmo que nos outros portais
     impacto = (pior["investimento"] - pior["vendas"] * custo_outros) / p.anos
-    valor = (
-        f"{formatar_moeda(custo_por_venda(pior), 0)} por venda"
+    custo = (
+        f"cada venda vinda dele custou {junto(formatar_moeda(custo_por_venda(pior), 0))}"
         if pior["vendas"]
-        else "nenhuma venda"
+        else "não veio nenhuma venda dele"
     )
     return Achado(
         f"Portal caro: {pior['portal']}",
-        valor,
-        f"foi o custo de cada venda vinda do {pior['portal']} {p.texto} "
+        formatar_moeda_curta(impacto),
+        f"por ano sobrariam se as vendas do {pior['portal']} custassem o mesmo que nos outros "
+        f"portais. {custo[0].upper() + custo[1:]} {p.texto} "
         f"({junto(formatar_moeda_curta(pior['investimento']))} investidos, "
         f"{contar(pior['vendas'], 'venda', 'vendas')}), contra "
-        f"{junto(formatar_moeda(custo_outros, 0))} na média dos outros portais. "
-        f"Com o custo dos outros, sobrariam {junto(formatar_moeda_curta(impacto))} por ano.",
+        f"{junto(formatar_moeda(custo_outros, 0))} na média dos outros portais.",
         "oportunidade",
         "funil_portais",
         impacto,
@@ -638,7 +689,8 @@ def achado_melhor_giro(con: duckdb.DuckDBPyConnection) -> Achado | None:
     r = consultar_linha(
         con,
         """
-        SELECT descricao, dias_mediana, pct_margem_real, lucro_por_dia
+        SELECT descricao, dias_mediana, pct_margem_real, lucro_por_dia,
+            (SELECT lucro_por_dia_loja FROM analise.referencia_compra) AS lucro_por_dia_loja
         FROM analise.compra_por_modelo
         WHERE recomendacao = 'Comprar'
         ORDER BY lucro_por_dia DESC
@@ -652,7 +704,9 @@ def achado_melhor_giro(con: duckdb.DuckDBPyConnection) -> Achado | None:
         r["descricao"],
         f"vende, em mediana, em {formatar_numero(r['dias_mediana'])} dias e deixa "
         f"{formatar_pct(r['pct_margem_real'])} do valor de venda de margem real: "
-        f"{junto(formatar_moeda(r['lucro_por_dia'], 0))} por dia no pátio, o melhor da loja.",
+        f"{junto(formatar_moeda(r['lucro_por_dia'], 0))} por dia no pátio, o maior entre os "
+        f"modelos marcados como Comprar (a loja toda: "
+        f"{junto(formatar_moeda(r['lucro_por_dia_loja'], 0))} por dia).",
         "info",
         "compra",
     )
