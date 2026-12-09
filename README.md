@@ -7,6 +7,9 @@ quais portais trazem venda e quanto os bancos devolvem nos financiamentos.
 
 > Todos os dados são gerados por script. Nenhum dado real de cliente entra neste repositório.
 
+**Painel publicado:** https://revenda-analytics.streamlit.app/ (Streamlit Community Cloud, atualiza
+a cada envio ao GitHub).
+
 ## Como rodar
 
 ```bash
@@ -42,6 +45,9 @@ tests/
 Os CSVs de `data/raw/` ficam versionados, para ver como os dados chegam "sujos". O gerador simula a
 revenda dia a dia (compra, preparação, anúncio, leads, vendas e financiamentos) com semente fixa
 (`--seed`, padrão 42) e 5 anos de histórico, de 01/12/2021 a 07/12/2026 (`--data-fim`, aceita `hoje`).
+Cada um dos 3 vendedores tem um perfil próprio (`PERFIS_VENDEDORES` em `src/gerar_dados.py`): tempo de
+resposta aos leads, chance de fechar a proposta, desconto que costuma dar, se segura o preço de carro já
+reduzido e se fecha com o banco que mais devolve à loja. É daí que vêm as diferenças da página Vendedores.
 O modelo de dados e a definição de margem real estão em [docs/modelo_de_dados.md](docs/modelo_de_dados.md).
 
 ## Estado
