@@ -81,6 +81,9 @@ def cartao_achado(achado: Achado, com_link: bool = True) -> None:
         st.markdown(achado.texto)
         if com_link:
             link_pagina(achado.pagina, "Ver detalhes", ":material/arrow_forward:")
+            if achado.outra_pagina:
+                chave, rotulo = achado.outra_pagina
+                link_pagina(chave, rotulo, ":material/arrow_forward:")
 
 
 LARGURA_CARTAO = 320  # px mínimos de um cartão: 3 por linha na tela larga, 2 na média, 1 no celular

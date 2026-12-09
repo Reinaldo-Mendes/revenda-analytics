@@ -50,7 +50,8 @@ class Achado:
 
     tipo: 'alerta' (dinheiro perdido ou parado), 'oportunidade' (dinheiro a ganhar),
     'estimativa' (potencial estimado a partir de uma hipótese, dita no texto) ou 'info'
-    (contexto). impacto: valor em R$ por ano, usado só para ordenar.
+    (contexto). impacto: valor em R$ por ano, usado só para ordenar. outra_pagina: um segundo
+    link opcional, (chave da página, rótulo), quando o detalhe também está em outra página.
     """
 
     tema: str
@@ -59,6 +60,7 @@ class Achado:
     tipo: str
     pagina: str
     impacto: float = 0.0
+    outra_pagina: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -296,9 +298,9 @@ def tarefas_da_semana(con: duckdb.DuckDBPyConnection) -> list[Tarefa]:
         SELECT
             (SELECT carros_com_reducao_sugerida FROM analise.resumo_estoque) AS reduzir,
             (SELECT carros_decidir_destino FROM analise.resumo_estoque) AS com_prejuizo,
-            (SELECT count(*) FROM analise.leads AS l, analise.referencia AS r
-             WHERE l.data_hora_primeira_resposta IS NULL
-                AND l.data_hora_lead::DATE > r.data_referencia - 7) AS leads_sem_resposta,
+            -- a mesma lista da página Vendedores (lista da semana, com filtro por vendedor)
+            (SELECT count(*) FROM analise.vendedores_pendencias
+             WHERE pendencia = 'Lead sem resposta') AS leads_sem_resposta,
             (SELECT count(*) FROM analise.credito_aprovado_recente) AS credito_aprovado
         """,
     )
@@ -327,7 +329,7 @@ def tarefas_da_semana(con: duckdb.DuckDBPyConnection) -> list[Tarefa]:
             Tarefa(
                 f"Responder {contar(n['leads_sem_resposta'], 'lead', 'leads')} dos últimos 7 dias "
                 "que ninguém respondeu",
-                "funil_portais",
+                "vendedores",
                 ":material/mark_chat_unread:",
             )
         )
@@ -336,7 +338,7 @@ def tarefas_da_semana(con: duckdb.DuckDBPyConnection) -> list[Tarefa]:
             Tarefa(
                 f"Ligar para {contar(n['credito_aprovado'], 'cliente', 'clientes')} com "
                 "financiamento aprovado nos últimos 30 dias que ainda não compraram",
-                "financiamento",
+                "vendedores",
                 ":material/call:",
             )
         )
@@ -455,6 +457,7 @@ def achado_resposta_lenta(con: duckdb.DuckDBPyConnection, fracao: float = 0.5) -
         "estimativa",
         "funil_portais",
         impacto,
+        outra_pagina=("vendedores", "Ver cada vendedor"),
     )
 
 

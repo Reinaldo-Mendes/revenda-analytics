@@ -146,8 +146,27 @@ def test_tarefas_batem_com_as_views(con):
     tarefas = {t.pagina + t.icone: t.texto for t in d.tarefas_da_semana(con)}
     reduzir = valor(con, "SELECT carros_com_reducao_sugerida FROM analise.resumo_estoque")
     assert tarefas["estoque:material/sell:"].startswith(f"Baixar o preço de {reduzir} carros")
-    assert any(p.startswith("funil_portais") for p in tarefas)
-    assert any(p.startswith("financiamento") for p in tarefas)
+    # leads sem resposta e crédito aprovado: a lista da semana da página Vendedores
+    sem_resposta = valor(
+        con,
+        "SELECT count(*) FROM analise.vendedores_pendencias WHERE pendencia = 'Lead sem resposta'",
+    )
+    credito = valor(con, "SELECT count(*) FROM analise.credito_aprovado_recente")
+    assert tarefas["vendedores:material/mark_chat_unread:"].startswith(
+        f"Responder {sem_resposta} leads"
+    )
+    assert tarefas["vendedores:material/call:"].startswith(f"Ligar para {credito} clientes")
+
+
+def test_cartoes_apontam_para_paginas_que_existem(con):
+    from componentes import PAGINAS
+
+    for a in d.principais_achados(con):
+        assert a.pagina in PAGINAS
+        if a.outra_pagina:
+            assert a.outra_pagina[0] in PAGINAS
+    lento = next(a for a in d.principais_achados(con) if a.tema == "Resposta lenta aos leads")
+    assert lento.outra_pagina == ("vendedores", "Ver cada vendedor")
 
 
 def test_resumo_geral_dentro_do_total(con):
