@@ -145,12 +145,34 @@ histórico.
 
 | Segue o período | Não segue (situação de hoje ou tendência) |
 |---|---|
-| `margem_carros` e recortes, cascata, resultado do período, compra, leads e funil, financiamento | `estoque_atual`, `resumo_estoque`, `estoque_faixas`, `vendas_mensais`, `margem_carros_historico` |
+| `margem_carros` e recortes, cascata, resultado do período, compra, leads e funil, financiamento, `vendedores_*` (página Vendedores, menos as pendências), `leads_por_horario` | `estoque_atual`, `resumo_estoque`, `estoque_faixas`, `vendas_mensais`, `margem_carros_historico`, `vendedores_pendencias` (lista da semana) |
 
 - **Lead no período:** o lead que virou venda conta na data da venda; os outros, na data do contato. Assim
   as vendas de cada portal são as mesmas no funil e nas vendas, em qualquer período.
+- **Evolução por vendedor (exceção):** os gráficos de tendência mensal mostram o histórico completo,
+  mas a `vendedores_evolucao` segue o período, como o resto da página Vendedores: um ponto por mês, ou
+  por trimestre quando o período passa de 24 meses. Somando os meses, dá o número da ficha do vendedor.
 - **Investimento nos portais:** mensal; cada mês entra proporcional aos dias dele dentro do período, para
   dois períodos vizinhos somarem o total.
+
+## Parâmetros da análise
+
+Ficam em `analise.parametros` (`src/sql/04_base_analitica.sql`), num lugar só, para o mesmo corte
+valer em todas as páginas.
+
+| Parâmetro | Valor | Para que serve |
+|---|---|---|
+| `taxa_oportunidade_mensal` | 1% ao mês | Rendimento que o dinheiro próprio deixou de ganhar (só na página Estoque) |
+| `dias_parado` | 90 dias | "Carro parado": mais de 90 dias em estoque |
+| `dias_envelhecendo` | 60 dias | De 61 a 90 dias: alerta antes de virar parado |
+| `minutos_resposta_rapida` | 60 min | Lead lento: respondido depois disso ou sem resposta |
+| `margem_alvo` | 10% | Margem real desejada, em % do valor de venda |
+| `vendas_minimas` | 5 vendas | Abaixo disso: poucos dados para recomendar ou comparar |
+| `leads_minimos` | 20 leads | Página Vendedores: abaixo disso, a métrica aparece como "Poucos dados" |
+| `desconto_alto` | 3% | Página Vendedores: desconto acima de 3% do último preço anunciado |
+| `fator_comprar` | 125% | Compra: "Comprar" com lucro por dia de 125% ou mais do da loja |
+| `fator_evitar` | 25% | Compra: "Evitar" com lucro por dia abaixo de 25% do da loja |
+| `margem_minima` | 5% | Compra: "Evitar" também com margem real abaixo de 5% |
 
 ## Histórico
 

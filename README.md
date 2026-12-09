@@ -32,8 +32,8 @@ src/enviados.py      # página Seus dados: CSVs enviados -> banco DuckDB em mem�
 src/formatacao.py    # R$, %, datas, km e dias no padrão brasileiro
 src/bot_telegram.py  # resumo semanal no Telegram (GitHub Actions)
 app/Home.py          # Streamlit: menu (st.navigation)
-app/paginas/         # visão geral, estoque, compra, vendas e margem, funil e portais,
-                     # financiamento, dados brutos, seus dados
+app/paginas/         # visão geral, marcas e modelos, estoque, compra, vendas e margem,
+                     # funil e portais, vendedores, financiamento, dados brutos, seus dados
 tests/
 ```
 
@@ -50,6 +50,8 @@ Pronto: pipeline, formatação, componentes visuais, bot do Telegram (resumo sem
 e métricas (testado contra o gabarito do gerador e com conciliação: cada recorte soma o total).
 Todas as páginas estão prontas, com o seletor de período (padrão: últimos 12 meses): Visão
 geral, Marcas e modelos (o mix de vendas: marcas, modelos e categorias), Estoque, Compra,
-Vendas e margem, Funil e portais, Financiamento, Dados brutos e Seus dados. A página
+Vendas e margem, Funil e portais, Vendedores (cada vendedor contra a equipe: ficha, evolução
+mês a mês, funil, margem ajustada pelo mix de carros, desconto, financiamento, resposta por
+horário, comissão e a lista da semana), Financiamento, Dados brutos e Seus dados. A página
 Seus dados aceita os 12 CSVs no formato do modelo (4 obrigatórios) e monta o painel em memória,
 sem gravar nada em disco.
