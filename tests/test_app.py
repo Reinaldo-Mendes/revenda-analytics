@@ -110,9 +110,15 @@ def test_compra_mostra_o_maximo_da_troca_e_avisa_poucos_dados():
     assert any(m.label.startswith("Pagar no máximo") for m in app.metric)
     app.selectbox(key="seletor_periodo").set_value("Últimos 3 meses").run()
     assert not app.exception, [e.value for e in app.exception]
-    poucos = next(o for o in app.selectbox(key="troca_modelo").options if "Civic" in o)
-    app.selectbox(key="troca_modelo").set_value(poucos).run()
-    assert not app.exception
+    # um modelo com poucas vendas nos 3 meses (qual é depende do sorteio dos dados fictícios)
+    avisos = []
+    for modelo in app.selectbox(key="troca_modelo").options:
+        app.selectbox(key="troca_modelo").set_value(modelo).run()
+        assert not app.exception, [e.value for e in app.exception]
+        avisos = [w.value for w in app.warning if w.value.startswith("Só ")]
+        if avisos:
+            break
+    assert avisos, "nenhum modelo avisou poucos dados nos últimos 3 meses"
 
 
 def test_vendas_e_margem_concilia_resultado_e_roda_em_periodo_curto():

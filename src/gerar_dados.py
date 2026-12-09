@@ -189,13 +189,20 @@ class Vendedor:
     chance_esquecer_financiamento: float  # ficha aprovada, mas a venda sai à vista
     pct_comissao: float
     data_admissao: date
+    desconto_max: float  # desconto na negociação: até este % do preço anunciado
+    chance_sem_desconto: float  # fecha pelo preço anunciado
+    chance_segurar_reduzido: float  # carro que já teve o preço reduzido: não dá mais desconto
+    chance_melhor_banco: float  # com mais de um banco aprovado, fecha com o de maior retorno
 
 
 PERFIS_VENDEDORES = (
-    Vendedor("V1", 8, 0.02, 0.44, 0.08, 0.010, date(2019, 3, 11)),
-    Vendedor("V2", 12, 0.03, 0.38, 0.12, 0.010, date(2021, 8, 2)),
-    # demora a responder e deixa financiamento na mesa: o achado "vendedor que demora"
-    Vendedor("V3", 190, 0.14, 0.32, 0.35, 0.010, date(2023, 5, 15)),
+    # segura o preço: pouco desconto, quase nunca em carro já reduzido; escolhe bem o banco
+    Vendedor("V1", 8, 0.02, 0.44, 0.08, 0.010, date(2019, 3, 11), 0.035, 0.25, 0.50, 0.95),
+    # responde rápido, mas dá desconto alto, até em carro que já teve o preço reduzido
+    Vendedor("V2", 12, 0.03, 0.38, 0.12, 0.010, date(2021, 8, 2), 0.060, 0.10, 0.10, 0.85),
+    # demora a responder e deixa financiamento na mesa: o achado "vendedor que demora";
+    # também nem sempre fecha com o banco que mais devolve à loja
+    Vendedor("V3", 190, 0.14, 0.32, 0.35, 0.010, date(2023, 5, 15), 0.040, 0.20, 0.25, 0.60),
 )
 
 ETAPAS = ("Lead", "Atendimento", "Visita", "Proposta", "Venda")
@@ -272,6 +279,7 @@ class Carro:
     data_anuncio: date
     preco_atual: float
     nunca_reduz: bool
+    reduzido: bool = False  # já teve o preço reduzido no anúncio
     plano: dict | None = None
     venda: dict | None = None  # preenchida quando um cliente fecha (o carro fica reservado)
     troca: dict | None = None  # carro que o cliente dá na troca, entra na data da venda
@@ -307,6 +315,9 @@ class Simulador:
 
     def __post_init__(self) -> None:
         self.rng = np.random.default_rng(self.seed)
+        # sorteios do estilo de cada vendedor (desconto, banco) numa sequência à parte: mudar
+        # um perfil de vendedor não muda o resto dos dados (estoque, leads, vendas por mês)
+        self.rng_vendedores = np.random.default_rng([self.seed, 2])
         self.inicio = primeiro_do_mes(subtrair_meses(self.fim, MESES_HISTORICO))
         self.inicio_simulacao = self.inicio - timedelta(days=DIAS_AQUECIMENTO)
         # cada modelo/ano tem um "humor de mercado" fixo de até 3% para cima ou para baixo
@@ -527,6 +538,7 @@ class Simulador:
         piso = (carro.valor_compra or carro.valor_repasse) * 1.02
         if piso <= novo < carro.preco_atual:
             carro.preco_atual = novo
+            carro.reduzido = True
             self.precos.append(
                 {"id_veiculo": carro.id_veiculo, "data_inicio": d, "preco_anunciado": novo}
             )
@@ -632,7 +644,7 @@ class Simulador:
         if data_proposta > self.fim:
             return
         lead["etapa_final"], lead["data_proposta"] = "Proposta", data_proposta
-        negocio = self.negociar(carro, data_proposta)
+        negocio = self.negociar(carro, data_proposta, vendedor)
         lead["valor_proposta"] = negocio["valor_venda"]
 
         aprovados = []
@@ -670,14 +682,25 @@ class Simulador:
             return  # em negociação no fim do histórico
         banco = None
         if aprovados and rng.random() >= vendedor.chance_esquecer_financiamento:
-            banco = max(aprovados, key=lambda b: BANCOS_VAREJO[b][1])  # o de maior retorno
+            melhor = max(aprovados, key=lambda b: BANCOS_VAREJO[b][1])  # o de maior retorno
+            outros = [b for b in aprovados if b != melhor]
+            if outros and self.rng_vendedores.random() >= vendedor.chance_melhor_banco:
+                banco = str(self.rng_vendedores.choice(outros))  # fechou com outro aprovado
+            else:
+                banco = melhor
         lead["etapa_final"] = "Venda"
         self.reservar(carro, data_venda, lead["id_lead"], vendedor, negocio, banco)
 
-    def negociar(self, carro: Carro, d: date) -> dict:
-        """Valor fechado, carro na troca e quanto o cliente precisaria financiar."""
+    def negociar(self, carro: Carro, d: date, vendedor: Vendedor) -> dict:
+        """Valor fechado (com o desconto do perfil do vendedor), troca e quanto financiar."""
         rng = self.rng
-        valor = arredondar(carro.preco_atual * (1 - rng.uniform(0.0, 0.04)), 100)
+        sorteio = rng.random()  # da sequência principal, como antes: o resto não muda
+        estilo = self.rng_vendedores
+        sem_desconto = estilo.random() < vendedor.chance_sem_desconto or (
+            carro.reduzido and estilo.random() < vendedor.chance_segurar_reduzido
+        )
+        desconto = 0.0 if sem_desconto else sorteio * vendedor.desconto_max
+        valor = arredondar(carro.preco_atual * (1 - desconto), 100)
         troca = None
         if rng.random() < 0.30:
             modelo = self.sortear_modelo()
@@ -704,7 +727,7 @@ class Simulador:
         if self.rng.random() >= chance:
             return
         vendedor = PERFIS_VENDEDORES[self.rng.integers(len(PERFIS_VENDEDORES))]
-        negocio = self.negociar(carro, d)
+        negocio = self.negociar(carro, d, vendedor)
         banco = None
         if negocio["quer_financiar"] and self.rng.random() < 0.75:
             banco = str(self.rng.choice(list(BANCOS_VAREJO)))
@@ -778,6 +801,8 @@ class Simulador:
                     self.tentar_venda_balcao(carro, d)
             self.gerar_leads_genericos(d)
             d += timedelta(days=1)
+        # venda de balcão fechada no último dia: a rotina do dia já tinha rodado
+        self.concluir_vendas(self.fim)
 
 
 def montar_tabelas(sim: Simulador) -> dict[str, pd.DataFrame]:

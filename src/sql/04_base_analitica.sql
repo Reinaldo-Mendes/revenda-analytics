@@ -28,9 +28,13 @@ WITH datas AS (
             (SELECT max(data_venda) FROM limpo.vendas),
             (SELECT max(data_entrada) FROM limpo.veiculos)
         ) AS data_referencia,
-        least(
-            (SELECT min(data_venda) FROM limpo.vendas),
-            (SELECT min(data_hora_lead)::DATE FROM limpo.leads)
+        -- sem venda nem lead (só carros recém-chegados), o histórico começa no primeiro carro
+        coalesce(
+            least(
+                (SELECT min(data_venda) FROM limpo.vendas),
+                (SELECT min(data_hora_lead)::DATE FROM limpo.leads)
+            ),
+            (SELECT min(data_entrada) FROM limpo.veiculos)
         ) AS primeiro_movimento
 )
 SELECT
